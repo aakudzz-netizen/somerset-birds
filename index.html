@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Somerset birds</title>
+<meta name="claude:search" content="A game for learning to recognise 45 common British birds. You look through binoculars at a painted bird in a realistic Somerset landscape and name it, first from four choices and later by writing it. Right answers earn seeds to buy birds for the landscape; run out and the weather turns. Bird identification quiz, flashcards, spaced repetition.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;600;800&display=swap">
+<style>
+/* Look: the landscape is the page. Cream chips and one yellow for the next step; the scope is black like a real eyepiece. */
+:root{color-scheme:light;--ink:#14251f;--chip:#fffdf6;--go:#ffd84a;--moss:#1d4f45;--line:#d9dccb;--bad:#a5301f;--good:#1f6b3a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#4f7a2c;color:var(--ink);font:17px/1.45 Gabarito,system-ui,sans-serif;overflow:hidden}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;min-height:44px;touch-action:manipulation}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid #0b63ce;outline-offset:3px}
+.chip{display:inline-flex;align-items:center;gap:9px;padding:9px 16px;border-radius:13px;background:var(--chip);font-weight:800;font-size:18px;line-height:1.2;box-shadow:0 2px 10px rgba(15,30,10,.22)}
+.go{padding:14px 28px;border-radius:15px;background:var(--go);color:var(--ink);font-weight:800;font-size:21px;line-height:1.2}
+.go:hover{background:#ffe272}
+.key{display:inline-grid;place-items:center;flex:none;min-width:23px;height:23px;padding:0 5px;border-radius:6px;border:1.5px solid currentColor;font-size:14px;font-weight:800;line-height:1;opacity:.7}
+.sd{width:15px;height:20px;flex:none}
+@media(hover:none){.key{display:none}}
+#bits{position:fixed;inset:0;z-index:30;overflow:hidden;pointer-events:none}
+.bit{position:absolute;left:-8px;top:-10px;will-change:transform}
+.delta{position:absolute;transform:translate(-50%,0);padding:3px 13px;border-radius:11px;font-weight:800;font-size:23px;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.delta.up{background:var(--good)}.delta.down{background:var(--bad)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#world{position:fixed;inset:0;overflow:auto hidden;background:#4f7a2c;scrollbar-width:none}
+#world::-webkit-scrollbar{display:none}
+#stage{position:relative;transform-origin:50% 50%;will-change:transform}
+#stage img,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#skies,.scenery{position:absolute;inset:0}
+#stage .scenery p{position:absolute;left:0;right:0;top:calc(100% - 1px);height:17%;margin:0;overflow:hidden}
+#stage .scenery p img{inset:auto 0 auto 0;top:0;height:calc(100%/.17);transform:scaleY(-1)}
+#weather{pointer-events:none}
+#flock{transition:filter 2.4s}
+[data-mood=night] #flock{filter:brightness(.52) saturate(.75) hue-rotate(8deg)}
+[data-mood=rain] #flock{filter:brightness(.78) saturate(.72)}
+[data-mood=storm] #flock{filter:brightness(.55) saturate(.62)}
+[data-mood=drought] #flock{filter:sepia(.28) brightness(1.02)}
+[data-mood=fire] #flock{filter:sepia(.55) brightness(.72) saturate(1.7) hue-rotate(-12deg)}
+[data-mood=night] #bg{filter:brightness(.42) saturate(.7) hue-rotate(12deg)}
+[data-mood=rain] #bg{filter:brightness(.72) saturate(.55)}
+[data-mood=storm] #bg{filter:brightness(.45) saturate(.5)}
+[data-mood=drought] #bg{filter:sepia(.75) brightness(1.02)}
+[data-mood=fire] #bg{filter:sepia(1) brightness(.6) saturate(3.2) hue-rotate(-18deg)}
+#spot{position:absolute;inset:0;z-index:2;pointer-events:none}
+#spot i{position:absolute;width:150px;height:46px;margin:-23px 0 0 -75px;border:4px solid var(--go);border-radius:50%;animation:ripple 1.5s ease-out 1.5s 3 both}
+#spot i:nth-child(2){animation-delay:1.9s}#spot i:nth-child(3){animation-delay:2.3s}
+@keyframes ripple{0%{transform:scale(.15);opacity:0}15%{opacity:1}100%{transform:scale(1.25);opacity:0}}
+#spot div{position:absolute;width:0;animation:tagIn .45s cubic-bezier(.3,1.6,.5,1) 1.45s both,tagOut .5s ease-in 6.4s forwards}
+#spot b{position:absolute;bottom:20px;transform:translateX(-50%);padding:5px 13px;border-radius:11px;background:var(--go);font-weight:800;font-size:18px;line-height:1.25;white-space:nowrap;box-shadow:0 2px 10px rgba(15,30,10,.35)}
+#spot span{position:absolute;left:-11px;bottom:7px;border:11px solid transparent;border-bottom:0;border-top:14px solid var(--go)}
+@keyframes tagIn{from{opacity:0;transform:translateY(-26px) scale(.6)}}
+@keyframes tagOut{to{opacity:0}}
+#hits button{position:absolute;background:none;border-radius:50%;min-height:0;transform:translate(-50%,-92%)}
+#hud{position:fixed;inset:0 0 auto;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;padding:16px;pointer-events:none}
+#hud>div{display:flex;flex-wrap:wrap;gap:10px}
+#hud .chip{pointer-events:auto}
+#dock{position:fixed;inset:auto 0 0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px 14px;pointer-events:none}
+#dock>*{pointer-events:auto}
+#dock{gap:8px}
+#toast{font-size:16px;line-height:1.35;max-width:min(620px,100%);text-wrap:balance;padding:6px 14px;border-radius:12px;background:var(--chip);box-shadow:0 2px 12px rgba(15,30,10,.28);text-align:center}
+#toast b{font-weight:800}
+#chances{background:#2a1512;color:#fff}
+#pips{display:flex;gap:5px}#pips i{width:11px;height:11px;border-radius:50%;background:#6b4a44}#pips i.on{background:var(--go)}
+#tray{display:flex;gap:8px;max-width:100%}
+#tray{gap:10px;padding-top:20px}
+#tray button{position:relative;display:grid;grid-template:1fr 1fr/76px auto;column-gap:8px;flex:none;height:48px;min-height:0;padding:5px 12px 5px 0;text-align:left;border-radius:12px;background:var(--chip);line-height:1.2;box-shadow:0 2px 12px rgba(15,30,10,.3);transition:transform .15s}
+#tray button:hover:not(:disabled){transform:translateY(-4px)}
+#tray img{display:block;grid-row:1/3;width:76px;height:64px;object-fit:contain;object-position:50% 100%;margin:-20px 0 -1px 3px;filter:drop-shadow(0 3px 3px rgba(15,30,10,.4))}
+#tray .had{position:absolute;right:8px;top:-20px;padding:3px 8px;border-radius:9px;background:var(--moss);color:#fff;font-weight:600;font-size:13px;line-height:1.2;box-shadow:0 2px 6px rgba(15,30,10,.35)}#tray .had strong{font-size:16px;font-weight:800}
+#tray small{grid-column:2}
+#tray b{font-weight:800;font-size:15px;align-self:end}
+#tray small{font-weight:600;font-size:13px}
+#tray button:disabled{background:#d9dbd3;color:#474e48}
+#tray button:disabled img{filter:saturate(.75) brightness(.97) drop-shadow(0 3px 3px rgba(15,30,10,.3))}
+#tray .on{outline:4px solid var(--go)}
+#tray .key{min-width:18px;height:18px;margin-right:6px;padding:0 3px;font-size:12px;border-width:1px;vertical-align:1px}
+@media(max-width:900px){#tray{overflow-x:auto;scrollbar-width:none;align-self:stretch;max-width:none;margin:0 -16px;padding:21px 16px 5px}}
+</style>
+<main id="world" aria-label="Somerset landscape"><div id="stage"><img id="land" src="scenes/world.jpg" alt="A thatched stone cottage with an orchard, pond, moor, woodland, beach and red cliffs"><div id="skies" aria-hidden="true"></div><div id="spot" aria-hidden="true"></div><canvas id="flock" width="1920" height="1080" aria-hidden="true"></canvas><canvas id="weather" width="1920" height="1080" aria-hidden="true"></canvas><div id="hits"></div></div></main>
+<header id="hud">
+<div><span class="chip" id="chip"><svg class="sd" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 1C19 9 21 16 18 22 15 28 7 28 4 22 1 16 3 9 11 1Z" fill="#26231f"/><path d="M11 3C12 11 12 19 11 26M7 9C5 15 6 20 7 24M15 9C17 15 16 20 15 24" fill="none" stroke="#f3ead6" stroke-width="1.8"/></svg><span><span id="seeds">30</span> seeds</span></span><span class="chip" id="chances" hidden><span id="pips" aria-hidden="true"></span><span id="left"></span></span></div>
+<div><button class="chip" id="openBirds"><span id="count">0 of 45 birds</span></button><button class="chip" id="openQuiz">Quiz</button><button class="chip" id="openKit">Seeds guide</button><button class="chip" id="openBoard">Leaderboard</button><button class="chip" id="openMenu"><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1 2h16M1 7h16M1 12h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Menu</button></div>
+</header>
+<div id="dock"><p id="toast" role="status"></p><div id="tray" role="group" aria-label="What to look through"></div></div>
+
+<style>
+#hands{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+#hands img{position:absolute;left:50%;bottom:0;opacity:0}
+#low{height:74vh;max-width:none;margin-left:calc(74vh*-.592)}
+#up{height:96vh;max-width:none;margin-left:calc(96vh*-.722)}
+#scope{position:fixed;inset:0;z-index:6;background:#050505;color:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px 16px 20px;overflow:hidden auto}
+#scope :focus-visible,.sheet :focus-visible{outline-color:#6db6ff}
+.bar{width:100%;max-width:1040px;display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:600;font-size:18px}
+.bar button{background:none;padding:6px 10px;margin-left:-10px;border-radius:10px;text-decoration:underline;text-underline-offset:4px}
+.bar .s{display:inline-block;color:var(--go);font-weight:800}
+#hist{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 16px;font-size:16px;font-weight:600}#hist[hidden]{display:none}
+#marks{display:flex;gap:4px}
+#marks i{display:grid;place-items:center;width:22px;height:22px;border-radius:6px;border:1.5px solid #555;font:800 14px/1 system-ui,sans-serif;color:#fff}
+#marks .r{background:#2f8f50;border-color:#2f8f50}#marks .h{background:none;border-color:#6fd08f;color:#6fd08f}#marks .w{background:#c0402c;border-color:#c0402c}#marks .s{background:#5c5c5c;border-color:#5c5c5c}
+#marks .new{animation:mark .5s cubic-bezier(.3,1.7,.5,1)}@keyframes mark{from{transform:scale(0)}}
+#gains{display:flex;gap:10px}.won{color:#86dca2}.lost{color:#ff9a86}
+#lens{position:relative;flex:none;width:min(100%,calc((100dvh - 410px)*1.46),1000px);min-width:min(100%,330px);aspect-ratio:1300/890;overflow:hidden}
+#view{position:absolute;inset:2px}
+#view>*{position:absolute;inset:0;width:100%;height:100%;display:block}
+#photo{object-fit:cover;background:#111}
+#lens>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#ask{width:100%;max-width:1040px;display:flex;flex-direction:column;gap:12px;align-items:center}
+#ask h1{font-size:28px;line-height:1.1;font-weight:800;text-align:center}
+#opts{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+#opts button{padding:15px 10px;border-radius:13px;background:#fff;color:var(--ink);font-weight:600;font-size:19px;line-height:1.15}
+#opts button{display:flex;align-items:center;justify-content:center;gap:10px}
+#opts button:hover:not(:disabled){background:#fff3c4}
+#opts button:disabled{background:#2b2b2b;color:#a9a9a9}
+#opts button.no{text-decoration:line-through}
+#opts button.yes{background:#bfe5b5;color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.ghost{padding:10px 18px;border-radius:13px;background:#1c1c1c;color:#fff;border:1.5px solid #8b8b8b;font-weight:600}
+.ghost:hover{background:#2d2d2d}
+#hintText{max-width:62ch;text-align:center;font-size:18px}
+#credit{font-size:14px;color:#c9c9c9;text-align:center}
+#credit a{color:#c9c9c9}
+#type{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
+#slots{position:relative;display:flex;flex-wrap:wrap;gap:10px 22px;justify-content:center;padding:4px 8px;border-radius:12px;cursor:text}
+#slots.on{box-shadow:0 0 0 2px #6db6ff}
+#slots .w{display:flex;gap:6px;align-items:flex-end}
+#slots i{font-style:normal;width:clamp(19px,6vw,32px);height:42px;border-bottom:4px solid #fff;text-align:center;font-size:28px;line-height:38px;font-weight:800;text-transform:uppercase}
+#slots i.g{color:var(--go);border-color:var(--go)}
+#slots i.c{border-color:#6db6ff}
+#slots i.h{width:auto;border:0}
+#guess{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0;cursor:text}
+#msg{min-height:26px;font-weight:600;font-size:18px;text-align:center}
+#done{max-width:900px;width:100%;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
+#done h1{font-size:34px}
+#dFact{max-width:64ch}
+#dNews{font-weight:600;color:var(--go)}#dNews.bad{color:#ff9a86;font-size:20px;font-weight:800}
+#acts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;width:100%}
+#acts button{display:flex;align-items:center;justify-content:center;gap:12px;flex:0 1 288px;padding:11px 16px;border-radius:15px;font-weight:800;font-size:19px;line-height:1.2;text-align:left}
+#acts small{display:block;font-size:15px;font-weight:600}
+#buy{background:#fff}#buy:hover:not(:disabled){background:#fff3c4}
+#buy,#back{color:var(--ink)}
+#back{background:var(--go)}#back:hover{background:#ffe272}
+#next{background:#1c1c1c;color:#fff;border:1.5px solid #8b8b8b}#next:hover:not(:disabled){background:#2d2d2d}
+#acts button:disabled{background:#2b2b2b;color:#a9a9a9}
+@media(max-width:720px){#openQuiz,#openKit{display:none}#opts{grid-template-columns:repeat(2,minmax(0,1fr))}#ask h1{font-size:24px}.bar{font-size:16px}#lens{width:min(100%,calc((100dvh - 462px)*1.46))}#hud{padding:10px}.chip{font-size:16px;padding:8px 12px}#low{height:56vh;margin-left:calc(56vh*-.592)}#up{height:70vh;margin-left:calc(70vh*-.722)}}
+</style>
+<div id="hands" aria-hidden="true"><img id="low" alt=""><img id="up" alt=""></div>
+<section id="scope" hidden aria-label="Through the binoculars">
+<div class="bar"><button id="leave" aria-label="Back to the landscape">Back</button><span id="where"></span><span class="s" id="seeds2"></span></div>
+<div id="hist"><span id="marks" role="img"></span><span id="tally"></span><span id="gains"></span></div>
+<div id="lens"><div id="view"><img id="bg" alt=""><canvas id="bird" width="1300" height="890" role="img" aria-label="Mystery bird"></canvas><img id="photo" alt="Photo of the mystery bird" hidden></div>
+<svg viewBox="0 0 1300 890" preserveAspectRatio="none" aria-hidden="true"><defs><mask id="m" maskUnits="userSpaceOnUse" x="-40" y="-40" width="1380" height="970"><rect x="-40" y="-40" width="1380" height="970" fill="#fff"/><circle cx="445" cy="445" r="432" fill="#000"/><circle cx="855" cy="445" r="432" fill="#000"/></mask><radialGradient id="va" gradientUnits="userSpaceOnUse" cx="445" cy="445" r="434"><stop offset=".66" stop-opacity="0"/><stop offset="1" stop-opacity=".6"/></radialGradient><radialGradient id="vb" gradientUnits="userSpaceOnUse" cx="855" cy="445" r="434"><stop offset=".66" stop-opacity="0"/><stop offset="1" stop-opacity=".6"/></radialGradient></defs><g id="two"><path d="M650 65A432 432 0 1 0 650 825Z" fill="url(#va)"/><path d="M650 65A432 432 0 1 1 650 825Z" fill="url(#vb)"/><g fill="none" stroke="#5f86c9" stroke-opacity=".5" stroke-width="5"><path d="M650 66A430 430 0 1 0 650 824"/><path d="M650 66A430 430 0 1 1 650 824"/></g><rect x="-40" y="-40" width="1380" height="970" mask="url(#m)" fill="#050505"/></g><g id="one" hidden><path fill="#050505" fill-rule="evenodd" d="M-40 -40H1340V930H-40ZM90 45Q60 45 60 75V815Q60 845 90 845H1210Q1240 845 1240 815V75Q1240 45 1210 45Z"/></g><g id="tierFx"></g></svg></div>
+<div id="ask">
+<div id="q" style="width:100%;display:flex;flex-direction:column;gap:12px;align-items:center">
+<h1 id="ask1">Which bird is this?</h1>
+<div id="opts"></div>
+<div id="type" hidden><div id="slots"><input id="guess" type="text" aria-label="Type the bird's name" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"></div></div>
+<p id="hintText" hidden></p>
+<p id="msg" role="status"></p>
+<div class="row"><button class="go" id="check" hidden>Check</button><button class="ghost" id="hint">Hint</button><button class="ghost" id="skip" hidden>Skip</button><button class="ghost" id="hear" hidden>Hear it <span class="key" aria-hidden="true">↓</span></button><button class="ghost" id="real" hidden>Show real photo</button></div>
+</div>
+<div id="done" hidden><h1 id="dName"></h1><p id="dNews"></p><p id="dFact"></p><div id="acts"><button id="buy"><span class="key" aria-hidden="true">B</span><span>Add to landscape<small id="buyText"></small></span></button><button id="back"><span class="key" aria-hidden="true">Enter</span><span>Back to landscape<small id="homeText"></small></span></button><button id="next"><span class="key" aria-hidden="true">N</span><span>Next bird<small id="nextText"></small></span></button></div><div class="row"><button class="ghost" id="hear2" hidden>Hear it <span class="key" aria-hidden="true">↓</span></button><button class="ghost" id="real2" hidden>Show real photo</button></div></div>
+<div id="creds"><p id="credit" hidden></p><p id="scredit" hidden></p></div>
+</div>
+</section>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:8;background:var(--moss);color:#fff;overflow:auto;padding:26px 20px 40px}
+.sheet>div{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.sheet header{display:flex;flex-wrap:wrap;gap:12px 20px;justify-content:space-between;align-items:center}
+.sheet h1{font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:800}
+.sheet header button,.plain{background:none;border:2px solid #fff;border-radius:13px;padding:9px 20px;font-weight:800}
+.sheet header button:hover,.plain:hover{background:rgba(255,255,255,.12)}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr));gap:16px}
+.card{background:#fff;color:var(--ink);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+.card img{width:100%;aspect-ratio:960/760;object-fit:cover;display:block}
+.card div{padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;flex:1}
+.card h2{font-size:24px;line-height:1.1;font-weight:800}
+.card p{flex:1;font-size:16px;line-height:1.4}
+.card dl{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin:0;padding-top:10px;border-top:2px solid var(--line);font-size:16px}.card dd{margin:0;font-weight:800;text-align:right}
+.sell{margin-top:8px;min-height:44px;padding:7px 15px;border-radius:11px;background:#e4eadb;color:var(--ink);font-weight:800;font-size:16px}
+#menu{background:rgba(10,28,24,.78)}
+#menuBox{max-width:430px!important;min-height:calc(100dvh - 66px);justify-content:center}
+.page{display:flex;flex-direction:column;gap:12px;padding:26px;border-radius:22px;background:var(--moss);text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}.page[hidden]{display:none}
+.page h1{margin-bottom:6px;font-size:32px}.page p{margin-bottom:8px}.page button{font-size:19px;min-height:52px}
+#resetYes{border-color:#ffb3a4;color:#ffd0c6}
+.mid{max-width:440px!important;min-height:calc(100dvh - 66px);justify-content:center}.mid [hidden]{display:none!important}
+#start{background:linear-gradient(rgba(8,26,22,.5),rgba(8,26,22,.78))}
+#hello{display:flex;flex-direction:column;gap:14px;text-align:center}#hello>h1{font-size:clamp(44px,9vw,64px);line-height:1;text-shadow:0 3px 18px rgba(0,0,0,.55)}.lead{font-size:20px;font-weight:600;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+#start form{display:flex;flex-direction:column;gap:10px}#start label{font-weight:800;font-size:19px;text-wrap:balance}
+#start input{width:100%;padding:12px 14px;border:0;border-radius:13px;background:#fff;color:var(--ink);font-family:inherit;font-size:20px;font-weight:600;line-height:1.2;text-align:center}#keyIn{text-transform:uppercase;letter-spacing:.04em}#keyIn::placeholder,#name::placeholder{color:#7d877f}
+#start small{font-size:14px;opacity:.9}#nameMsg:empty,#keyMsg:empty,#copied:empty,#copied2:empty{display:none}
+#games{display:flex;flex-direction:column;gap:9px}#games:empty{display:none}#games button{display:flex;align-items:center;gap:12px;text-align:left;padding:8px 16px}#games span{display:flex;flex-direction:column;line-height:1.25;overflow-wrap:anywhere}#games small{font-weight:600}
+#keyText{font-size:30px;font-weight:800;padding:14px 8px;border-radius:14px;background:rgba(0,0,0,.28);user-select:all}
+.badge{width:40px;height:40px;flex:none;overflow:visible}.b1{filter:saturate(.6)}.b5 .rays{transform-origin:24px 25px;animation:rays 14s linear infinite}.b5 .glint{animation:glint 2.2s ease-in-out infinite}@keyframes rays{to{transform:rotate(360deg)}}@keyframes glint{50%{opacity:.15}}
+#card{display:flex;align-items:center;gap:12px;text-align:left}#card>span:nth-child(2){flex:1;display:flex;flex-direction:column;line-height:1.3;overflow-wrap:anywhere}#card b{font-size:20px}#card small{font-size:15px}#whoBadge{display:flex}#whoKey{display:inline-block;white-space:nowrap}#card .plain{min-height:44px;font-size:16px;padding:6px 14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two .plain{padding:8px 6px;font-size:17px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:30px;align-items:start}@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+#board table{width:100%;border-collapse:collapse;background:var(--chip);color:var(--ink);border-radius:18px;overflow:hidden}#board th{text-align:left;font-weight:600;font-size:15px}#board th,#board td{padding:9px 12px;border-bottom:1px solid var(--line)}#board td{font-weight:600;font-size:18px}#board .n{text-align:right;font-variant-numeric:tabular-nums}#board th:first-child,#board td:first-child{width:62px}#board .w{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}#board .me td{background:#fff0b8}
+#medals{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:12px}#medals li{display:flex;align-items:center;gap:14px}#medals span{display:flex;flex-direction:column;line-height:1.3}#medals .badge{width:52px;height:52px}
+#creditList{padding-left:20px;columns:2 380px;column-gap:40px;font-size:15px}#creditList a{color:#fff}
+#creds{display:flex;flex-wrap:wrap;gap:2px 18px;justify-content:center;font-size:14px;color:#c9c9c9}#creds a{color:#c9c9c9}
+@media(max-width:1060px){#openBoard{display:none}}@media(max-width:400px){#board th,#board td{padding:8px 7px}#keyText{font-size:25px}}
+#over{background:rgba(12,5,3,.82)}
+#overBox{max-width:640px!important;margin:18vh auto 0!important;gap:20px;align-items:center;text-align:center;font-size:20px}
+#list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px}
+.b{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;align-items:center;background:#fff;color:var(--ink);border-radius:16px;padding:12px 16px 12px 10px}
+.b canvas{width:104px;height:88px}
+.b h2{font-size:21px;font-weight:800;line-height:1.15}
+.b p{font-size:16px;line-height:1.35}
+.b .st{font-weight:600;color:var(--good)}
+.b.un{background:#2c6257;color:#fff}.b.un .st{color:#fff}
+#quizBox{max-width:640px;margin:8vh auto 0;gap:20px}
+#quizBox .row{justify-content:flex-start}
+</style>
+<section class="sheet" id="kit" hidden role="dialog" aria-modal="true" aria-label="Seeds guide"><div><header><h1>Seeds guide</h1><button data-close>Close</button></header><p>Only your first answer counts, and each hint cuts the reward. Name a bird, then buy it for the landscape. When you see a bird you own, write its name to bring it to life. Each time you write the same bird’s name it pays 2 seeds less, down to the prize for picking it. You can skip a written question without losing seeds. The row of boxes above each question shows your last ten answers for that bird: a filled tick is right, an outlined tick is right with a hint, a cross is wrong and a dash is skipped. Once 20 birds from a tier are in the landscape, you can use the next tier. Rarer birds cost more seeds to look for, and win or lose you more. If you lose seeds you haven’t got, the weather turns.</p><div id="cards"></div></div></section>
+<section class="sheet" id="birds" hidden role="dialog" aria-modal="true" aria-label="My birds"><div><header><h1>My birds</h1><button data-close>Close</button></header><p>Name a bird to buy it, then write its name to bring it to life. If you’re short of seeds, you can sell a bird for half of what you paid.</p><div id="list"></div></div></section>
+<section class="sheet" id="quiz" hidden role="dialog" aria-modal="true" aria-label="Quiz"><div id="quizBox"><h1 id="qTitle">Quiz</h1><p id="qText"></p><div class="row"><button class="go" data-q="pick">Four choices</button><button class="go" data-q="type">Type the name</button></div><div class="row"><button class="plain" data-close>Back to the landscape</button></div></div></section>
+<section class="sheet" id="menu" hidden role="dialog" aria-modal="true" aria-label="Menu"><div id="menuBox">
+<div class="page" id="menuMain"><div id="card"><span id="whoBadge"></span><span><b id="who"></b><small>Game key: <span id="whoKey"></span></small></span><button class="plain" id="copyKey2">Copy</button></div><p id="copied2" role="status"></p><button class="go" data-close>Keep playing</button>
+<div class="two"><button class="plain" data-open="openBirds">My birds</button><button class="plain" data-open="openBoard">Leaderboard</button><button class="plain" data-open="openQuiz">Quiz</button><button class="plain" data-open="openKit">Seeds guide</button><button class="plain" id="snd-music"></button><button class="plain" id="snd-fx"></button><button class="plain" id="swap">Change player</button><button class="plain" id="openCredits">Credits</button></div><button class="plain" id="reset">Restart game</button></div>
+<div class="page" id="menuSure" hidden><h1>Restart the game?</h1><p id="sureText"></p><button class="go" id="keep">Keep my game</button><button class="plain" id="resetYes">Yes, restart</button></div>
+</div></section>
+<section class="sheet" id="start" hidden role="dialog" aria-modal="true" aria-label="Start"><div class="mid">
+<div id="hello"><h1>Somerset birds</h1><p class="lead">Spot them, name them, and fill the landscape.</p><div class="page"><div id="games"></div><form id="helloForm"><label for="name" id="newHead">What’s your name?</label><input id="name" maxlength="16" autocomplete="nickname" enterkeyhint="go" placeholder="Your name"><p id="nameMsg" role="status"></p><button class="go" id="begin">Start a new game</button></form><button class="plain" id="toLoad">Load with a game key</button><small id="boardNote"></small></div></div>
+<div class="page" id="loadKey" hidden><h1>Load your game</h1><form id="loadForm"><label for="keyIn">Type your game key</label><input id="keyIn" maxlength="24" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="WREN-4K7P-9QXM"><p id="keyMsg" role="status"></p><button class="go" id="loadGo">Load game</button></form><button class="plain" id="unload">Back</button></div>
+<div class="page" id="gotKey" hidden><h1>Your game key</h1><p id="keyText"></p><button class="plain" id="copyKey">Copy key</button><p id="copied" role="status"></p><p id="keyNote"></p><button class="go" id="play">Start playing</button></div>
+</div></section>
+<section class="sheet" id="board" hidden role="dialog" aria-modal="true" aria-label="Leaderboard"><div><header><h1>Leaderboard</h1><button data-close>Close</button></header><p id="boardMsg" role="status"></p><div class="split"><table><thead><tr><th class="n">Rank</th><th>Player</th><th class="n">Birds</th><th class="n">Seeds</th></tr></thead><tbody id="ranks"></tbody></table><div><h2>Badges</h2><ul id="medals"></ul></div></div></div></section>
+<section class="sheet" id="credits" hidden role="dialog" aria-modal="true" aria-label="Credits"><div><header><h1>Credits</h1><button data-close>Close</button></header><p>Photos and bird recordings come from Wikimedia Commons. Photos were resized; recordings were shortened, cleaned up and evened out in volume.</p><ul id="creditList"></ul></div></section>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="bSil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#aab6c2"/><stop offset="1" stop-color="#e8eef3"/></linearGradient><linearGradient id="bGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#eeb021"/><stop offset=".7" stop-color="#c98509"/><stop offset="1" stop-color="#ffe27a"/></linearGradient></defs></svg>
+<section class="sheet" id="over" hidden role="dialog" aria-modal="true" aria-label="Game over"><div id="overBox"><h1>The fire took everything</h1><p id="overText"></p><button class="go" id="again">Start again</button></div></section>
+<div id="bits" aria-hidden="true"></div>
+<script src="data.js"></script>
+<script src="sound.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
