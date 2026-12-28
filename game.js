@@ -65,7 +65,7 @@ function save() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; push(); } });
 function adopt(s) { // make this the game on screen
-  if (visit) visitTo(null); S = s; last = null; landing = null; diner = watching = null; $('spot').replaceChildren(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
+  if (visit) visitTo(null); S = s; last = null; landing = null; diner = watching = settling = leaving = null; $('spot').replaceChildren(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
   shown = S.seeds; hud(); weather(true); welcome(); dirty = true;
 }
 async function sync() { // take whichever copy is newer, then keep the online one up to date
@@ -177,14 +177,14 @@ const act = (id, m, delay = 0) => { if (!still.matches) acts[id] = { m, t0: perf
 /* ---------- the landscape ---------- */
 const fc = $('flock').getContext('2d'); let guest = null, nextAct = 0, lastDraw = 0;
 function drawWorld(now) {
-  fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own), pose_ = who ? watcher(now, here) : 0; if (s.feeder) dine(now, here); else diner = null;
+  fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own), pose_ = who ? watcher(now, here) : 0; const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
   writing(fc, s.roof); if (s.car) stand(fc, 'car');
   for (const near of [false, true]) { if (near) { if (who) stand(fc, who, pose_); if (s.feeder) stand(fc, 'feeder'); } for (const id of ORDER) {
-    if (BIRDS[id].at[1] > FRONT !== near || diner?.id === id) continue; const b = view().b[id] || {}, w = BIRDS[id].at; if (!b.own && guest !== id) continue;
+    if (BIRDS[id].at[1] > FRONT !== near || diner?.id === id || guest === id || leaving?.id === id) continue; const b = view().b[id] || {}, w = BIRDS[id].at; if (!b.own && guest !== id) continue;
     const a = landing?.id === id ? landed(now, w) : null; if (a) { paint(fc, id, w[0] + a.x, w[1] + a.y, w[2], w[3], a.p); continue; }
     paint(fc, id, w[0], w[1], w[2], w[3], b.alive ? pose(id, now) : REST);
   } }
-  if (diner) drawDiner(fc, now);
+  if (s.feeder) drawGuest(fc, now, guest); if (diner) drawDiner(fc, now);
 }
 /* A bought bird flies in, then ripples and a name mark the spot for a few seconds */
 const FLY = 1700; let landing = null;
@@ -223,7 +223,7 @@ function size() {
   st.width = w + 'px'; st.height = h + 'px'; st.marginLeft = fit.l + 'px'; st.marginTop = fit.t + 'px';
   $('world').style.overflowX = pans ? 'auto' : 'hidden';
 }
-function pan(id, smooth) { const x = BIRDS[id].at[0] / 1920 * fit.w - $('world').scrollLeft; if (fit.pans && (x < 130 || x > innerWidth - 130)) $('world').scrollTo({ left: BIRDS[id].at[0] / 1920 * fit.w - innerWidth / 2, behavior: smooth && !still.matches ? 'smooth' : 'auto' }); }
+function pan(id, smooth) { const at = guestOf(S) === id ? TRAY : BIRDS[id].at, x = at[0] / 1920 * fit.w - $('world').scrollLeft; if (fit.pans && (x < 130 || x > innerWidth - 130)) $('world').scrollTo({ left: at[0] / 1920 * fit.w - innerWidth / 2, behavior: smooth && !still.matches ? 'smooth' : 'auto' }); }
 const SEED = '<svg class="sd" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 1C19 9 21 16 18 22 15 28 7 28 4 22 1 16 3 9 11 1Z" fill="#26231f" stroke="#f3ead6" stroke-width="1.2"/><path d="M11 3C12 11 12 19 11 26M7 9C5 15 6 20 7 24M15 9C17 15 16 20 15 24" fill="none" stroke="#f3ead6" stroke-width="1.8"/></svg>';
 const seedsText = n => n === 1 ? '1 seed' : `${n.toLocaleString('en-GB')} seeds`;
 let shown = S.seeds;
@@ -231,36 +231,28 @@ function counters(n) { $('seeds').textContent = n.toLocaleString('en-GB'); $('se
 function hud() {
   counters(shown); const n = owned().length;
   $('count').textContent = `${n} of ${ORDER.length} birds`;
+  $('combo').hidden = times() === 1; $('combo').textContent = times() > 1 ? `${S.streak} in a row: ×${times()}` : '';
   $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
   $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = badge(rank(S)) + emblem(S.name);
   const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', s.car && 'car']) if (k) prop(k).catch(() => {});
-  $('hits').replaceChildren(...here.map(id => {
-    const b = document.createElement('button'), w = BIRDS[id].at; b.setAttribute('aria-label', cap(BIRDS[id].name));
+  const guest = guestOf(view()), hit = id => {
+    const b = document.createElement('button'), w = guest === id ? [...TRAY, SMALL] : BIRDS[id].at; b.setAttribute('aria-label', cap(BIRDS[id].name));
     b.style.cssText = `left:${w[0] / 19.2}%;top:${w[1] / 10.8}%;width:max(44px,${w[2] * 330 / 19.2}%);aspect-ratio:1.1`;
     b.onclick = () => { Sound.bird(id); say(`<b>${cap(BIRDS[id].name)}.</b> ${visit ? BIRDS[id].fact + ' ' : ''}${BIRDS[id].more}`); if (view().b[id]?.alive && diner?.id !== id) act(id, pick(['flap', 'feed'])); };
     return b;
-  }));
+  };
+  $('hits').replaceChildren(...here.filter(id => id !== guest).map(hit));
+  if (s.feeder && !visit) { const b = document.createElement('button'); b.id = 'feederHit'; b.setAttribute('aria-label', 'Bird feeder: choose which bird stays here'); b.title = 'Choose a bird for the feeder'; b.onclick = () => { if (guest) Sound.bird(guest); feederCard(); }; $('hits').append(b); } else if (guest) $('hits').append(hit(guest));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), can = open && S.seeds >= t.look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
     b.innerHTML = `<img src="scenes/cut${k}.webp" alt=""><b><span class="key" aria-hidden="true">${k}</span>${t.name}</b><span class="had" aria-label="${homed(k)} of ${SIZE[i]} birds in the landscape"><strong>${homed(k)}</strong>/${SIZE[i]}</span><small>${!unlocked(k) ? `Needs ${NEED} in tier ${i}` : !birds ? 'Coming soon' : !t.look ? 'Free to use' : can ? seedsText(t.look) + ' a look' : 'Needs ' + seedsText(t.look)}</small>`;
     b.onclick = () => turn(k); const a = document.createElement('button'), out = baited(k), full = open && !away(k).length; a.className = 'bait' + (out ? ' out' : ''); a.disabled = out || full || !open || S.seeds < baitCost(k);
-    a.innerHTML = `${bait(k)}<span>${out ? 'Bait is out' : full ? 'All birds are here' : `Bait, ${seedsText(baitCost(k))}`}</span>`; a.title = `${BAIT[i][0]}: your next look finds a bird that isn’t in your landscape`; a.onclick = () => buyBait(k); slot.append(b, a); return slot;
+    a.innerHTML = `${bait(k)}<span>${out ? 'Bait is out' : full ? 'All birds are here' : `Bait, ${seedsText(baitCost(k))}`}</span>`; a.title = `${BAIT[i]}: your next look finds a bird that isn’t in your landscape`; a.onclick = () => buyBait(k); slot.append(b, a); return slot;
   }));
 }
-// The bait gets better with each tier: a broken dirty worm, a worm, a strong worm, a bucket of worms, and a ray gun that fires them.
-const worm = (d, w, a = '#8f3d43', b = '#f09c94') => `<path d="${d}" fill="none" stroke="${a}" stroke-width="${w + 1.8}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${b}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const BAIT = [['Broken worm', // muddy, in two pieces, with a plaster
-  worm('M5 23q3-9 8-6 3 2 5 1', 4.4, '#3d2a1c', '#a07a66') + worm('M26 15q5-1 6 4 1 5 7 2', 4.4, '#3d2a1c', '#a07a66') + `<path d="M18.500 15l2.500 1-1.500 2 2.500 1.500M25.500 12l-2 1.500 1.500 1.500-2 2" fill="none" stroke="#c4473f" stroke-width="1.500"/><g fill="#4e3823"><circle cx="9" cy="17" r="1.900"/><circle cx="14" cy="18.500" r="1.300"/><circle cx="33" cy="19" r="1.800"/><circle cx="29.500" cy="14.500" r="1.200"/><circle cx="6" cy="27" r="1.300"/><circle cx="24" cy="25" r="1.500"/><circle cx="37" cy="26" r="1.100"/><circle cx="16" cy="26" r="1"/></g><g transform="rotate(-62 6.500 20)"><rect x="2.500" y="18.200" width="8" height="3.600" rx="1.800" fill="#f1d3a0" stroke="#8a6a3c" stroke-width=".7"/><path d="M5.500 18.400v3.200M7.500 18.400v3.200" stroke="#8a6a3c" stroke-width=".6"/></g><path d="M37.200 17.800l2.400 2.400M39.600 17.800l-2.400 2.400" stroke="#241a12" stroke-width="1.100"/>`],
-  ['Worm',
-  worm('M5 24q3-14 10-8t10 2q5-4 6-10', 5) + `<path d="M12.500 13.500l-1.800 4.200M16.300 15l-1.600 4.300M20 17.500l-.8 4.500" stroke="#c46a68" stroke-width="1.300"/><circle cx="30" cy="8.500" r="1.100" fill="#241a12"/><circle cx="32.700" cy="8.900" r="1.100" fill="#241a12"/><path d="M29.800 11.300q1.300 1.300 2.700.4" fill="none" stroke="#7a2f35" stroke-width="1"/>`],
-  ['Strong worm', // flexing, with a headband
-  worm('M22 29V11', 9.5) + worm('M18 18Q8 21 7 13q0-3 3-4', 4.4) + worm('M26 18q10 3 11-5 0-3-3-4', 4.4) + `<ellipse cx="10.500" cy="16.500" rx="4.300" ry="3.500" fill="#f09c94" stroke="#8f3d43" stroke-width="1"/><ellipse cx="33.500" cy="16.500" rx="4.300" ry="3.500" fill="#f09c94" stroke="#8f3d43" stroke-width="1"/><path d="M8.300 15.600q2-1.900 4.200-.4M31.500 15.200q2.200-1.500 4.200.4M18.600 19q3.400 2.200 6.800 0M22 19.500v7M19 23.200h6M19.300 26.300h5.400" fill="none" stroke="#b9575b" stroke-width="1.200"/><path d="M16.600 6.800h10.800v2.800H16.600z" fill="#d22f27"/><path d="M27 8l4-2.500-.5 3 2.500 1.500-5-.5z" fill="#d22f27"/><path d="M18.300 10.800l2.800 1.200M25.700 10.800l-2.800 1.200" stroke="#241a12" stroke-width="1.200"/><circle cx="20" cy="12.800" r="1" fill="#241a12"/><circle cx="24" cy="12.800" r="1" fill="#241a12"/><path d="M20 15.800h4" stroke="#7a2f35" stroke-width="1.200"/>`],
-  ['Bucket of worms',
-  `<path d="M9 14Q22-7 35 14" fill="none" stroke="#6f7a85" stroke-width="1.800"/>` + worm('M14 15q-3-7 1-8t2-4', 3.4) + worm('M21 15q4-5 1-8', 3.4, '#8f3d43', '#e98379') + worm('M28 15q-3-6 2-8 4-2 5 2', 3.4) + worm('M12 15q-6-3-8 2-1 4-2 5', 3.2, '#8f3d43', '#e98379') + `<path d="M8.500 14h27l-3.400 15.500H11.900z" fill="#aab5bf" stroke="#4e5d6c" stroke-width="1.500" stroke-linejoin="round"/><path d="M12 16.500l2.400 11" stroke="#e8eef2" stroke-width="2"/><ellipse cx="22" cy="14" rx="13.500" ry="2.900" fill="#5a4030" stroke="#4e5d6c" stroke-width="1.500"/><path d="M10 21.500h24" stroke="#7b8894" stroke-width="1.300"/>` + worm('M16 14q3-3 6 0t6-.5', 2.8) + worm('M31 14q4 1 4 6 0 3 2 4', 3)],
-  ['Worm ray gun',
-  `<path d="M9 19l-2 10q0 1.500 1.500 1.500H13L16 19z" fill="#7b3fa0" stroke="#2f1245" stroke-width="1.400"/><path d="M3 14q0-5 6-5h9q6 0 7 3v5q-1 3-7 3H9q-6 0-6-5z" fill="#36c2b4" stroke="#0d4a48" stroke-width="1.500"/><path d="M8 9l-3-5 7 5M15 20q0 4-4 4" fill="#ff5a4e" stroke="#0d4a48" stroke-width="1.200"/><ellipse cx="13" cy="14" rx="5" ry="3" fill="#d8fff4" stroke="#0d4a48" stroke-width="1"/>` + worm('M10 14.500q1.500-2 3 0t3-.5', 1.4) + `<g fill="#ffd84a" stroke="#8a5a08" stroke-width="1"><rect x="25" y="9.500" width="2" height="10" rx="1"/><rect x="28" y="10.500" width="2" height="8" rx="1"/></g><circle cx="31.500" cy="14.500" r="1.900" fill="#ff5a4e"/><g class="shots"><path d="M34 14.500h13M34 10.500l10-5M34 18.500l10 5" stroke="#8cff5a" stroke-width="2.600" opacity=".55" stroke-linecap="round"/>` + worm('M37 14.500q1.500-2.500 3 0t3 0 3-1', 1.9) + worm('M36 9.500q2 0 2.500-2t3-2', 1.9) + worm('M36 19.500q2 0 2.500 2t3 2', 1.9) + `</g>`]];
-const bait = k => `<svg class="worm w${k}" viewBox="0 0 48 32" role="img" aria-label="${BAIT[k - 1][0]}">${BAIT[k - 1][1]}</svg>`;
+// The bait gets better with each tier. The pictures come from art3d/bait.py.
+const BAIT = ['Broken worm', 'Worm', 'Strong worm', 'Bucket of worms', 'Worm ray gun'], bait = k => `<img class="w${k}" src="scenes/bait${k}.webp" alt="">`;
 // Bait makes the next look through that pair find a bird that isn't in the landscape. It works once, then can be bought again.
 const baitCost = tier => 100 * tier, away = tier => inTier(tier).filter(i => !B(i).own), baited = tier => !!S.bait?.[tier] && away(tier).length > 0;
 function buyBait(k) {
@@ -368,7 +360,7 @@ function ask(id, mode, kind) {
   $('q').hidden = false; $('done').hidden = true; $('msg').textContent = ''; $('hintText').hidden = true; $('hintText').textContent = '';
   $('where').textContent = mode === 'quiz' ? `Lives: ${quiz.lives}` : ''; if (mode !== 'quiz') worth(); record();
   $('ask1').textContent = kind === 'type' ? 'What’s this bird called?' : 'Which bird is this?';
-  $('hint').hidden = mode === 'quiz'; $('hint').disabled = false; $('hint').innerHTML = 'Hint <span class="key" aria-hidden="true">H</span>';
+  $('hint').hidden = mode === 'quiz'; $('hint').disabled = false; $('hint').innerHTML = `${times() > 1 ? 'Hint, ends your streak' : 'Hint'} <span class="key" aria-hidden="true">H</span>`;
   $('opts').hidden = kind === 'type'; $('type').hidden = $('check').hidden = kind !== 'type'; $('skip').hidden = kind !== 'type' || mode === 'quiz';
   if (kind === 'pick') {
     const names = shuffle([d.name, ...shuffle([...d.like]).slice(0, 3)]);
@@ -399,10 +391,13 @@ $('check').onclick = () => {
 function far(a, b) { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = q; } return p[b.length]; }
 // Each right written answer for a bird pays 2 seeds less than its last one, down to the multiple choice prize.
 const FADE = 2, wrote = id => B(id).wrote ?? (B(id).alive ? Math.max(1, B(id).right - 1) : 0); // older saves: worked out from right answers
-const reward = () => { const t = tierOf(cur.id), full = cur.kind === 'type' ? Math.max(t.pick, t.type - FADE * wrote(cur.id)) : t.pick, hints = cur.given.size + (cur.fact ? 1 : 0); return Math.max(Math.ceil(full / 10), Math.round(full * (1 - hints / 3))); };
+// Right answers in a row without a hint: once there are STREAK of them, the next pays 1.1 times as much, then 1.2, up to 3.
+// A wrong answer, a skip or a hint starts the count again.
+const STREAK = 2, MOST = 3, times = () => { const n = S.streak || 0; return n < STREAK ? 1 : Math.min(MOST, (10 + n - STREAK + 1) / 10); };
+const reward = () => Math.round(prize() * times()), prize = () => { const t = tierOf(cur.id), full = cur.kind === 'type' ? Math.max(t.pick, t.type - FADE * wrote(cur.id)) : t.pick, hints = cur.given.size + (cur.fact ? 1 : 0); return Math.max(Math.ceil(full / 10), Math.round(full * (1 - hints / 3))); };
 // A wrong answer takes a fixed number of seeds, plus a small percentage of the bank from tier 2 up.
 const loss = id => { const t = tierOf(id); return t.wrong + Math.round(S.seeds * t.cut / 100); };
-const worth = () => { $('where').textContent = `Right +${reward()}, wrong −${loss(cur.id)}`; };
+const worth = () => { $('where').textContent = `Right +${reward()}, wrong −${loss(cur.id)}`; $('streak').hidden = times() === 1; $('streak').textContent = times() > 1 ? `${S.streak} in a row: seeds ×${times()}` : ''; };
 // Each bird keeps its last ten results (r right, h right with a hint, w wrong, s skipped) and the seeds its answers won and lost.
 const MARK = { r: ['✓', 'right'], h: ['✓', 'right with a hint'], w: ['✕', 'wrong'], s: ['–', 'skipped'] };
 function note(id, m, seeds = 0) {
@@ -421,6 +416,7 @@ function record(fresh) {
 const maxGiven = () => Math.floor(letters(BIRDS[cur.id].name).length / 2);
 $('hint').onclick = () => {
   if (busy || cur.lock) return; const d = BIRDS[cur.id], n = letters(d.name), h = $('hintText'); h.hidden = false;
+  if (S.streak) { S.streak = 0; save(); }
   if (!cur.fact) { cur.fact = true; h.textContent = d.fact; $('hint').textContent = 'Next hint: a letter'; worth(); return; }
   const next = [0, ...shuffle([...n].map((_, i) => i))].find(i => !cur.given.has(i)); cur.given.add(next);
   if (cur.kind === 'type') { cur.text = ''; $('guess').value = ''; slots(); } else { let k = 0; h.textContent = d.fact + '  ' + [...d.name].map(c => /[a-z]/.test(c) ? (cur.given.has(k++) ? c.toUpperCase() : '_') : c === ' ' ? '\u2003' : c).join(' '); }
@@ -432,30 +428,32 @@ const EASE = ['The sun is out again.', 'The rain has stopped, but it’s still d
 async function answer(n, btn) {
   if (busy || cur.lock) return; const { id, mode, kind } = cur, d = BIRDS[id], t = tierOf(id), right = n === d.name;
   if (mode === 'quiz') return quizAnswer(right, btn);
-  cur.lock = true; const b = S.b[id] = { ...B(id), seen: 1, missed: !right }; S.turn++; plan(id, right, cur.fact || cur.given.size > 0); S.open = null; last = id; let news = '', crisis = false;
+  cur.lock = true; const b = S.b[id] = { ...B(id), seen: 1, missed: !right }; S.turn++; plan(id, right, cur.fact || cur.given.size > 0); S.open = null; last = id; let news = '', crisis = false; ended = 0;
   if (right) {
-    const earn = reward(), woke = kind === 'type' && !b.alive, calm = S.mood > 0;
+    const earn = reward(); S.streak = cur.fact || cur.given.size ? 0 : (S.streak || 0) + 1; const woke = kind === 'type' && !b.alive, calm = S.mood > 0;
     if (kind === 'type') b.wrote = wrote(id) + 1; b.right++; S.right++; if (woke) b.alive = true;
     news = calm ? EASE[S.mood - 1] : woke ? 'You brought it to life. Look for it in the landscape.' : '';
     note(id, cur.fact || cur.given.size ? 'h' : 'r', earn); if (btn) btn.className = 'yes'; change(earn, btn || $('slots'), false, 'right');
     if (b.alive && b.own) { cur.happy = true; setPhoto(-1); act(id, 'flap', 150); setTimeout(() => cur?.id === id && act(id, 'feed'), 1700); setTimeout(() => cur?.id === id && act(id, 'look'), 4600); }
   } else {
     if (btn) { btn.className = 'no'; [...$('opts').children].find(e => e.dataset.name === d.name).className = 'yes'; }
-    $('msg').textContent = `It’s a ${d.name}.`; const cost = loss(id); note(id, 'w', -Math.min(cost, S.seeds)); const below = cost > S.seeds, dark = S.mood; crisis = change(-cost, $('seeds2'), true, 'wrong');
+    $('msg').textContent = `It’s a ${d.name}.`; const cost = loss(id); ended = S.streak || 0; S.streak = 0; note(id, 'w', -Math.min(cost, S.seeds)); const below = cost > S.seeds, dark = S.mood; crisis = change(-cost, $('seeds2'), true, 'wrong');
     news = crisis ? `${below ? 'You’re out of seeds' : dark ? 'That’s another wrong answer' : 'That’s three wrong in a row'}, and ${TURNS[S.over ? 6 : S.mood]}` : S.bad === 2 ? 'That’s two wrong in a row. One more and the weather turns.' : '';
   }
   await wait(right ? 650 : 1300); if (cur?.id !== id) return;
   finish(right, news, crisis);
 }
 $('skip').onclick = () => { // names the bird, costs nothing, and brings it back soon like a missed bird
-  if (busy || cur.lock || cur.mode === 'quiz') return; const id = cur.id; cur.lock = true;
+  if (busy || cur.lock || cur.mode === 'quiz') return; const id = cur.id; cur.lock = true; ended = S.streak || 0; S.streak = 0;
   S.b[id] = { ...B(id), seen: 1, missed: true }; S.turn++; plan(id, false); note(id, 's'); S.open = null; last = id; save();
   finish(false, 'You skipped it, so no seeds were lost. You’ll see it again soon.', false);
 };
+let ended = 0; // the streak that has just been lost
 function finish(right, news, crisis) {
   const id = cur.id, d = BIRDS[id], t = tierOf(id), b = B(id), now = TIERS[S.use - 1];
   $('q').hidden = true; $('done').hidden = false; $('dName').textContent = right ? cap(d.name) : `It was a ${d.name}`;
   $('dFact').textContent = `${d.fact} ${d.more}`; $('dNews').textContent = news;
+  $('streak').hidden = true; $('dStreak').textContent = right ? times() > 1 ? `${S.streak} in a row. Your next right answer pays ×${times()}${times() === MOST ? ', the most there is' : ''}.` : '' : ended >= STREAK ? `That ends your streak of ${ended}.` : ''; $('dStreak').hidden = !$('dStreak').textContent;
   $('dNews').hidden = !$('dNews').textContent; $('dNews').className = crisis ? 'bad' : '';
   const sell = right && cur.kind === 'pick' && !b.own, can = S.seeds >= t.buy; $('buy').hidden = !sell; $('buy').disabled = !can;
   $('buyText').textContent = can ? `${seedsText(t.buy)}, leaves you ${S.seeds - t.buy}` : `${seedsText(t.buy)}, you have ${S.seeds}`;
@@ -607,7 +605,7 @@ async function quizAnswer(right, btn) {
 }
 
 /* ---------- the store: things that stand in the landscape ----------
-   S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, car: true }.
+   S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder, car: true }.
    Their pictures come from art3d/decor.py. BOX is where each one goes in the 1920 x 1080 landscape: left, top, width, height. */
 const COST = { roof: 1000, m: 2000, f: 2000, feeder: 3000, car: 5000 }, ROOFMAX = 15;
 const BOX = { car: [530, 560, 215, 120], feeder: [800, 620, 90, 140], m: [705, 635, 95, 125], f: [705, 635, 95, 125] }, SEAT = [752, 742], TRAY = [842, 690], FRONT = 744; // birds lower than FRONT stand nearer to us than the chair and feeder
@@ -634,26 +632,57 @@ const HOP = 1500, EAT = 2600; // the flight each way, and one round of pecking
 function watcher(now, birds) { // returns the pose to draw
   if (still.matches || !birds.length) return 0;
   if (!watching) { if (!nextWatch) nextWatch = now + 1500 + Math.random() * 4000; if (now < nextWatch) return 0;
-    const id = diner && Math.random() < .5 ? diner.id : pick(birds), at = diner?.id === id ? TRAY : BIRDS[id].at, a = Math.atan2(at[0] - SEAT[0], (at[1] - SEAT[1]) * 3.6) * 180 / Math.PI;
+    const id = diner && Math.random() < .5 ? diner.id : pick(birds), at = diner?.id === id || guestOf(view()) === id ? TRAY : BIRDS[id].at, a = Math.atan2(at[0] - SEAT[0], (at[1] - SEAT[1]) * 3.6) * 180 / Math.PI;
     const p = Object.keys(TURNED).reduce((x, y) => Math.abs(TURNED[y] - a) < Math.abs(TURNED[x] - a) ? y : x); watching = { t0: now, id, p: POSES.indexOf(p), ms: 3200 + Math.random() * 3200 }; if (diner?.id !== id && view().b[id]?.alive && !acts[id]) act(id, 'look', 1200); }
   const t = now - watching.t0; if (t > watching.ms + 560) { watching = null; nextWatch = now + 4000 + Math.random() * 9000; return 0; }
   return t < 280 || t > watching.ms + 280 ? 1 : watching.p;
 }
+// A bird chosen for the feeder stays there. Others that fly up see it is taken, turn round and go home.
+let settling = null, leaving = null; // { id, t0 }: the chosen bird on its way there, and the one before it on its way home
+const STAY = 200, guestOf = v => { const s = shopOf(v), g = s.feeder && s.guest; return g && v.b[g]?.own ? g : ''; };
 function dine(now, birds) {
   if (diner && (now - diner.t0 > HOP * 2 + EAT * diner.n || !birds.includes(diner.id))) { diner = null; nextDiner = now + 9000 + Math.random() * 14000; }
-  if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i);
-  if (now >= nextDiner && free.length) diner = { id: pick(free), t0: now, n: 2 + (Math.random() < .4) };
+  if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const guest = guestOf(view()), free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i && i !== guest && leaving?.id !== i);
+  if (now >= nextDiner && free.length) diner = { id: pick(free), t0: now, n: guest ? 0 : 2 + (Math.random() < .4) };
 }
+const SMALL = .115, side = id => TRAY[0] > BIRDS[id].at[0] ? 1 : 0; // how big a bird is on the feeder, and which way it faces there
+function flight(c, id, q, away, now) { // q: 0 at home, 1 at the feeder
+  const w = BIRDS[id].at, dip = BIRDS[id].swim ? (RIG[id].feet[1] - BIRDS[id].swim) * SMALL : 0; q = Math.min(1, Math.max(0, q));
+  paint(c, id, w[0] + (TRAY[0] - w[0]) * q, w[1] + (TRAY[1] - dip - w[1]) * q - Math.sin(Math.PI * q) * 70, w[2] + (SMALL - w[2]) * q, away ? side(id) : 1 - side(id), { ...REST, air: true, tilt: 7 * Math.sin(Math.PI * q), flap: .15 + .85 * Math.cos(now / 38) });
+}
+const ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+const perch = (c, id, p) => paint(c, id, TRAY[0], TRAY[1], SMALL, side(id), { ...p, dx: 0, air: true, dry: true });
 function drawDiner(c, now) {
-  const { id, t0, n } = diner, w = BIRDS[id].at, m = RIG[id], t = now - t0, U = .115, dip = BIRDS[id].swim ? (m.feet[1] - BIRDS[id].swim) * U : 0, right = TRAY[0] > w[0] ? 1 : 0, eat = EAT * n;
-  const fly = (k, out) => { const e = k * k * (3 - 2 * k), q = out ? e : 1 - e, x = w[0] + (TRAY[0] - w[0]) * q, y = w[1] + (TRAY[1] - dip - w[1]) * q - bell(k) * 70; paint(c, id, x, y, w[2] + (U - w[2]) * q, out ? right : 1 - right, { ...REST, air: true, tilt: 7 * bell(k), flap: .15 + .85 * Math.cos(now / 38) }); };
-  if (t < HOP) fly(Math.max(0, t / HOP), true); else if (t < HOP + eat) paint(c, id, TRAY[0], TRAY[1], U, right, { ...MOVES.feed.f((t - HOP) % EAT / EAT, 0, id), dx: 0, air: true, dry: true }); else fly((t - HOP - eat) / HOP, false);
+  const { id, t0, n } = diner, t = now - t0, eat = EAT * n, w = BIRDS[id].at;
+  if (!n) { const near = Math.max(.35, 1 - 60 / Math.hypot(TRAY[0] - w[0], TRAY[1] - w[1])); return flight(c, id, near * ease(t < HOP ? t / HOP : 2 - t / HOP), t < HOP, now); } // taken: stops short and turns round
+  if (t < HOP) flight(c, id, ease(t / HOP), true, now); else if (t < HOP + eat) perch(c, id, MOVES.feed.f((t - HOP) % EAT / EAT, 0, id)); else flight(c, id, 1 - ease((t - HOP - eat) / HOP), false, now);
 }
+function drawGuest(c, now, id) {
+  if (leaving) { const k = (now - leaving.t0) / HOP; if (k >= 1) leaving = null; else flight(c, leaving.id, 1 - ease(k), false, now); }
+  if (!id) return; if (settling?.id === id) { const k = (now - settling.t0) / HOP; if (k < 1) return flight(c, id, ease(k), true, now); settling = null; }
+  const k = now % 8000 / EAT; perch(c, id, acts[id] || still.matches || k >= 1 ? pose(id, now) : MOVES.feed.f(k, 0, id));
+}
+function invite(id) { // the chosen bird flies to the feeder; whichever bird is there goes home. An empty id just sends it home
+  const old = guestOf(S), now = performance.now(); if (busy || S.over || visit || id === old || id && (!B(id).own || S.seeds < STAY)) return;
+  settling = leaving = null; if (!still.matches) {
+    if (old) leaving = { id: old, t0: now }; if (id) settling = { id, t0: now };
+    if (diner && id) { const t = now - diner.t0, out = HOP + EAT * diner.n, q = t < HOP ? t / HOP : t < out ? 1 : 1 - (t - out) / HOP; if (diner.id === id) { settling.t0 = now - q * HOP; diner = null; } else if (diner.n && t < out) diner.t0 = now - out - (1 - q) * HOP; }
+  } else diner = null;
+  delete acts[id]; S.shop = { ...shopOf(S), guest: id }; sheet('', false); id ? change(-STAY, $('chip')) : save();
+  if (fit.pans) $('world').scrollTo({ left: TRAY[0] / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
+  say(id ? `<b>The ${BIRDS[id].name} has the feeder.</b> Press the feeder to choose another bird.` : '<b>The feeder is free.</b> Any of your birds may fly over to eat.');
+}
+function feederCard() {
+  const now = guestOf(S), can = S.seeds >= STAY, L = owned(); $('feederText').textContent = !L.length ? 'No birds live in your landscape yet. Buy one, then you can choose it here.' : `Choose a bird to stay at the feeder for ${seedsText(STAY)}. Other birds that fly over will turn round and go home. ${can ? `You have ${seedsText(S.seeds)}.` : `You have ${seedsText(S.seeds)}, so you need ${STAY - S.seeds} more.`}`;
+  $('freeFeeder').hidden = !now; if (now) $('freeFeeder').textContent = `Send the ${BIRDS[now].name} home, free`;
+  $('guests').replaceChildren(...L.map(id => { const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('b'), s = document.createElement('small'); b.dataset.id = id; c.width = 312; c.height = 264; c.setAttribute('aria-hidden', 'true'); n.textContent = cap(BIRDS[id].name); s.textContent = id === now ? 'At the feeder' : seedsText(STAY); b.append(c, n, s); b.className = id === now ? 'on' : ''; b.disabled = id === now || !can; b.onclick = () => invite(id); need(id).then(() => portrait(c.getContext('2d'), id)).catch(() => {}); return b; })); sheet('feeder');
+}
+$('freeFeeder').onclick = () => invite('');
 const wares = [
   { k: 'roof', name: 'Writing on the roof', text: 'Up to 15 letters and spaces, woven into the thatch. New writing replaces the old.' },
   { k: 'm', name: 'A man with binoculars', text: 'He sits in front of the cottage and watches your birds.' },
   { k: 'f', name: 'A woman with binoculars', text: 'She sits in front of the cottage and watches your birds.' },
-  { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed.' },
+  { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed. Press it to choose a bird to stay there, for 200 seeds.' },
   { k: 'car', name: 'Porsche', text: 'Bright red, and parked beside the cottage.' }
 ];
 const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240] }; // the part of the landscape each card shows: left, top, width
@@ -676,22 +705,22 @@ function purchase(k) {
   if (k === 'roof') { roof = roofText($('roofIn').value); const m = !roof ? 'Type some words first.' : rude(roof) ? 'Please choose different words.' : roof === s.roof ? 'That’s already on your roof.' : ''; if (m) { $('roofMsg').textContent = m; $('roofIn').focus(); return; } }
   S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }) }; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-COST[k], $('chip'));
   const at = k === 'roof' ? 950 : BOX[k][0] + BOX[k][2] / 2; if (fit.pans) $('world').scrollTo({ left: at / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
-  say({ roof: '<b>Your words are on the roof.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat.' : 'Birds will visit once some live in your landscape.'}`, car: '<b>The Porsche is parked beside the cottage.</b>' }[k]);
+  say({ roof: '<b>Your words are on the roof.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}`, car: '<b>The Porsche is parked beside the cottage.</b>' }[k]);
 }
 $('openStore').onclick = () => { store(); sheet('store'); };
 
 /* ---------- visiting another player's landscape: look and listen only ----------
-   A leaderboard row carries land: which birds are there, which are alive, and what was bought, such as "f3a.810.mdc".
+   A leaderboard row carries land: which birds are there, which are alive, what was bought, and the bird chosen for the feeder, such as "f3a.810.mdc.robin".
    The first two are bits in the order of ORDER, four birds to a character, so new birds may only ever be added at its end. */
 const bits = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 4) o += [0, 1, 2, 3].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0).toString(16); return o; };
-const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${p.car ? 'c' : ''}`; };
+const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${p.car ? 'c' : ''}${guestOf(s) && '.' + guestOf(s)}`; };
 function unland(t, roof) { // null if there is nothing to visit
-  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([mfdc]{0,4})$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
+  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([mfdc]{0,4})(?:\.([a-z]{1,30}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
   ORDER.forEach((id, i) => { if (has(m[1], i)) b[id] = { own: true, alive: !!has(m[2], i) }; }); const f = k => m[3].includes(k), r = roofText(typeof roof === 'string' ? roof : '');
-  return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), car: f('c') } };
+  return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', car: f('c') } };
 }
 function visitTo(r) { // r is a leaderboard row, or null to come home
-  visit = r && r.land; watching = diner = landing = null; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
+  visit = r && r.land; watching = diner = landing = settling = leaving = null; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
   $('hud').hidden = $('tray').hidden = !!visit; $('visit').hidden = !visit; weather(true); hud(); dirty = true; if (!visit) return welcome();
   const n = Object.keys(visit.b).length; $('vBadge').innerHTML = badge(r.tier) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
   $('world').scrollLeft = (fit.w - innerWidth) / 2; $('vBack').focus({ preventScroll: true });
@@ -715,13 +744,13 @@ function birdList() {
     e.innerHTML = `<canvas width="312" height="264" aria-hidden="true"></canvas><div><h2>${known ? cap(d.name) : 'Not named yet'}</h2><p class="st">${b.own ? (b.alive ? 'Brought to life' : 'Moved in. Write its name to bring it to life') : known ? 'Name it again to buy it' : 'Keep looking'}</p>${known ? `<p>${d.look}</p>` : ''}</div>`;
     if (known) need(id).then(() => portrait(e.firstChild.getContext('2d'), id)).catch(() => {});
     if (b.own) { const s = document.createElement('button'), half = Math.floor(b.paid / 2); s.className = 'sell'; s.textContent = `Sell for ${seedsText(half)}`;
-      s.onclick = () => { if (!s.dataset.sure) { s.dataset.sure = 1; s.textContent = 'Press again to sell'; return; } S.b[id] = { ...B(id), own: false, alive: false, paid: 0 }; sheet('', false); change(half, $('count')); weather(); dirty = true; say(`<b>You sold the ${d.name}.</b> Name it again to buy it back.`); };
+      s.onclick = () => { if (!s.dataset.sure) { s.dataset.sure = 1; s.textContent = 'Press again to sell'; return; } S.b[id] = { ...B(id), own: false, alive: false, paid: 0 }; if (S.shop?.guest === id) S.shop = { ...S.shop, guest: '' }; sheet('', false); change(half, $('count')); weather(); dirty = true; say(`<b>You sold the ${d.name}.</b> Name it again to buy it back.`); };
       e.lastChild.append(s); }
     return e;
   }));
 }
 $('openBirds').onclick = () => { birdList(); sheet('birds'); };
-function restart() { const best = S.best; const { name, key } = S; S = { ...fresh(), name, key }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = null; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
+function restart() { const best = S.best; const { name, key } = S; S = { ...fresh(), name, key }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = null; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
 const menu = sure => { $('menuMain').hidden = sure; $('menuSure').hidden = !sure; sheet('menu'); (sure ? $('keep') : $('menuMain').querySelector('.go')).focus({ preventScroll: true }); };
 $('openMenu').onclick = $('keep').onclick = () => menu(false);
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).click());
