@@ -33,34 +33,32 @@ const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const bare = k => String(k).toUpperCase().replace(/[^A-Z0-9]/g, ''), copy = o => JSON.parse(JSON.stringify(o));
 const tidy = n => String(n ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
 const newKey = () => { const r = crypto.getRandomValues(new Uint32Array(9)), c = n => CHARS[n % CHARS.length]; return `${WORDS[r[0] % WORDS.length]}-${[1, 2, 3, 4].map(i => c(r[i])).join('')}-${[5, 6, 7, 8].map(i => c(r[i])).join('')}`; };
+const RUDE = new RegExp(atob('ZnVja3woPzwhW2lvXSlzaGl0fCg/PCFzKWN1bnR8bmlnZ2VyfG5pZ2dhfGZhZ2dvdHx3YW5rKGVyfGluZ3wkKXxiaXRjaHx3aG9yZXxzbHV0fHBlbmlzfHZhZ2luYXxwb3Jub3woPzwhdGhlKXJhcGlzdHxebmF6aXM/JHxoaXRsZXJ8KD88IWEpdHdhdHxib2xsb2NrfGFyc2Vob2xlfGFzc2hvbGV8YmFzdGFyZHxkaWxkb3xwdXNzeXxyZXRhcmQ=')), rude = n => RUDE.test(n.toLowerCase().normalize('NFKD').replace(/[013457@$!]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, ''));
 const rank = s => { let n = 1; while (n < 5 && ORDER.filter(i => BIRDS[i].tier === n && s.b[i]?.own).length >= NEED) n++; return n; };
 const row = s => ({ name: tidy(s.name), birds: ORDER.filter(i => s.b[i]?.own).length, seeds: s.seeds, tier: rank(s), t: s.t });
-let net = null, synced = null, mine = {}, myKeys = {}, timer = 0, canSave = null; // canSave: true or false once we know whether this visitor may save online. net = { db, uid } once the account is reachable
+let net = null, synced = null, mine = {}, myKeys = {}, timer = 0, startT = 0, canSave = null; // canSave: true or false once we know whether this visitor may save online. net is where games are saved online (claudeNet or webNet), once it is reachable
 const hex = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
-const place = async key => ({ save: (await hex('somerset-save:' + bare(key))).slice(0, 40), player: (await hex('somerset-player:' + bare(key))).slice(0, 20) });
+const place = async key => ({ save: (await hex('somerset-save:' + bare(key))).slice(0, 40), player: (await hex('somerset-player:' + bare(key))).slice(0, 20), ticket: (await hex('somerset-ticket:' + bare(key))).slice(0, 40) });
 const lock = async key => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode('somerset-lock:' + bare(key))), 'AES-GCM', false, ['encrypt', 'decrypt']);
 const b64 = u => { let o = ''; for (const c of u) o += String.fromCharCode(c); return btoa(o); }, un64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 async function seal(s) { const iv = crypto.getRandomValues(new Uint8Array(12)), d = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lock(s.key), new TextEncoder().encode(JSON.stringify(s))); return { t: s.t, iv: b64(iv), d: b64(new Uint8Array(d)) }; }
 async function fetchGame(key) { // the online copy of a game, or null if there is none; throws if it can't be reached
-  const snap = await net.db.doc('saves/' + (await place(key)).save).get(); if (!snap.exists) { if (snap.metadata?.fromCache) throw 0; return null; }
-  const d = snap.data(), s = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(d.iv) }, await lock(key), un64(d.d)))); return ok(s) ? s : null;
+  const d = await net.get(await place(key)); if (!d) return null;
+  const s = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(d.iv) }, await lock(key), un64(d.d)))); return ok(s) ? s : null;
 }
 async function push() {
   if (!net || !S.key || synced !== S.key || net.may === false) return; if (saving) { again = true; return; }
   saving = true; const s = copy(S);
   try {
-    const at = await place(s.key), r = row(s), old = mine[at.player]; await net.db.doc('saves/' + at.save).set(await seal(s));
-    if (!old || ['name', 'birds', 'seeds', 'tier'].some(k => old[k] !== r[k])) {
-      mine[at.player] = r; await net.db.doc('board/' + net.uid).set({ games: copy(mine) });
-      myKeys[s.key] = r; await net.db.doc('data/users/' + net.uid + '/keys').set({ games: copy(myKeys) });
-    }
+    const at = await place(s.key), r = row(s), old = mine[at.player]; await net.put(at, await seal(s));
+    if (!old || ['name', 'birds', 'seeds', 'tier'].some(k => old[k] !== r[k])) await net.rank(at, r, s.key);
     canSave = true;
   } catch { if (net.may !== true) canSave = false; } // people with a public link can play but not save online
   saving = false; if (again) { again = false; push(); }
 }
 function save() {
   S.t = Date.now(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
-  clearTimeout(timer); timer = setTimeout(() => { timer = 0; push(); }, 900); hud(); dirty = true;
+  clearTimeout(timer); timer = setTimeout(() => { timer = 0; if (synced === S.key) push(); else sync(); }, 900); hud(); dirty = true;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; push(); } });
 function adopt(s) { // make this the game on screen
@@ -69,14 +67,36 @@ function adopt(s) { // make this the game on screen
 }
 async function sync() { // take whichever copy is newer, then keep the online one up to date
   if (!net || !S.key || synced === S.key) return; const key = S.key;
-  try { const s = await fetchGame(key); if (S.key !== key) return; if (s && s.t > S.t) { if (cur) return; adopt(s); if (S.over && $('start').hidden) gameOver(); } synced = key; if (!s || S.t > s.t || !Object.keys(mine).length) push(); } catch {}
+  try { const s = await fetchGame(key); if (S.key !== key) return; if (s && s.t > startT && s.t !== S.t) { if (cur) return; adopt(s); if (S.over && $('start').hidden) gameOver(); } synced = key; if (!s || S.t > s.t || !Object.keys(mine).length) push(); } catch {}
+}
+function claudeNet(db, uid, may) { // saving on claude.ai
+  return { may,
+    async get(at) { const s = await db.doc('saves/' + at.save).get(); if (!s.exists && s.metadata?.fromCache) throw 0; return s.exists ? s.data() : null; },
+    put: (at, d) => db.doc('saves/' + at.save).set(d),
+    async rank(at, r, key) { mine[at.player] = r; await db.doc('board/' + uid).set({ games: copy(mine) }); myKeys[key] = r; await db.doc('data/users/' + uid + '/keys').set({ games: copy(myKeys) }); },
+    async rows() { return (await db.collection('board').get()).docs.flatMap(d => Object.entries(d.data().games || {})); } };
+}
+function webNet(url) { // saving on the public website: a Firebase database, guarded by online/database.rules.json
+  const ask = async (path, method, body) => { const r = await fetch(url.replace(/\/+$/, '') + '/' + path, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000) }); if (!r.ok) throw Error('refused ' + r.status); return r.status === 204 ? null : r.json(); };
+  return { may: null, web: true,
+    get: at => ask(`saves/${at.save}.json`), put: (at, d) => ask(`saves/${at.save}.json?print=silent`, 'PUT', d),
+    async rank(at, r) { // the ticket proves this row is ours; nobody can read it, and each change needs a later time
+      const old = mine[at.player] || await ask(`board/${at.player}.json`), t = Math.max(Date.now(), (old?.t || 0) + 1), seeds = Math.min(9999999, r.seeds), x = { ...r, name: rude(r.name) ? 'Player' : r.name, seeds, t, score: r.birds * 1e7 + seeds };
+      await ask('.json?print=silent', 'PATCH', { [`board/${at.player}`]: x, [`tickets/${at.player}`]: { k: at.ticket, t } }); mine[at.player] = { ...r, t };
+    },
+    rows: async () => Object.entries(await ask('board.json?orderBy="score"&limitToLast=100') || {}) };
 }
 const online = (async () => {
   try {
-    const [db, user] = await Promise.all([window.claude?.use?.('db'), window.claude?.use?.('user')]); if (!db || !user || !crypto.subtle) return;
+    if (!crypto.subtle) return;
+    if (!window.claude?.use) { // the public website; a preview on this computer never touches it
+      if (!ONLINE || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
+      const n = webNet(ONLINE); await n.rows(); net = n; canSave = true; words(); if ($('start').hidden) synced === S.key ? push() : sync(); return;
+    }
+    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]); if (!db || !user) return;
     const uid = await user.id(), get = async p => { const s = await db.doc(p).get(); if (!s.exists && s.metadata?.fromCache) throw 0; return s.exists ? copy(s.data()) : null; };
     const [keys, board, old] = await Promise.all([get('data/users/' + uid + '/keys'), get('board/' + uid), get('data/users/' + uid + '/progress')]);
-    myKeys = keys?.games || {}; mine = board?.games || {}; let may = null; try { may = await user.can?.('data.write') ?? null; } catch {} net = { db, uid, may }; canSave = may; words();
+    myKeys = keys?.games || {}; mine = board?.games || {}; let may = null; try { may = await user.can?.('data.write') ?? null; } catch {} net = claudeNet(db, uid, may); canSave = may; words();
     if (!keys && ok(old) && !S.key && old.t > S.t) { if (!$('start').hidden) adopt(old); } // progress from before there were keys
     if (!$('start').hidden) { if (!$('hello').hidden) title(); } else if (synced === S.key) push(); else sync();
   } catch {}
@@ -596,7 +616,7 @@ function title() {
   $('begin').textContent = early ? 'Keep my progress' : 'Start a new game'; $('begin').className = any ? 'plain' : 'go'; $('name').value = typed; box('hello'); if (!any && matchMedia('(hover:hover)').matches) $('name').focus({ preventScroll: true });
 }
 function words() { // say only what is true for this visitor
-  $('boardNote').textContent = canSave ? 'Your name, birds and seeds show on the leaderboard.' : 'Your progress is saved in this browser.';
+  $('boardNote').textContent = canSave ? 'Your name, birds and seeds show on the leaderboard for others to see. A nickname is best.' : 'Your progress is saved in this browser.';
   $('keyNote').textContent = canSave ? 'Your progress is saved under this key. Write it down: you’ll need it to load your game somewhere else. Anyone with the key can play your game. It’s always in the menu.' : 'Your progress is saved in this browser only, so come back to this browser to carry on. Clearing its data deletes your game. If several people play here, each key loads its own game.';
 }
 const patient = (p, ms = 6000) => Promise.race([p, wait(ms).then(() => { throw 0; })]);
@@ -607,9 +627,9 @@ async function openGame(key, btn) { // from this device or online, whichever is 
   if (btn) btn.disabled = false; if (!s) return failed ? 'offline' : 'none';
   if (s.key !== S.key || s.t !== S.t) adopt(s); play(); return 'ok';
 }
-function play() { sheet('', false); Sound.wake(); if (S.over) gameOver(); else if (synced === S.key) push(); else sync(); }
+function play() { startT = S.t; sheet('', false); Sound.wake(); if (S.over) gameOver(); else if (synced === S.key) push(); else sync(); }
 $('helloForm').onsubmit = async e => {
-  e.preventDefault(); const name = tidy($('name').value); if (!name) { $('nameMsg').textContent = 'Type a name first.'; $('name').focus(); return; } if ($('begin').disabled) return;
+  e.preventDefault(); const name = tidy($('name').value); if (!name) { $('nameMsg').textContent = 'Type a name first.'; $('name').focus(); return; } if (rude(name)) { $('nameMsg').textContent = 'Please choose a different name.'; $('name').focus(); return; } if ($('begin').disabled) return;
   $('nameMsg').textContent = ''; $('begin').disabled = true; try { await patient(online, 3000); } catch {} $('begin').disabled = false;
   if (S.key || !(S.t > 0)) S = fresh(); S.name = name; S.key = newKey(); synced = S.key; $('name').value = ''; save(); adopt(S);
   clearTimeout(timer); timer = 0; $('begin').disabled = true; try { await patient(push(), 4000); } catch {} $('begin').disabled = false; words(); $('keyText').textContent = S.key; $('copied').textContent = ''; box('gotKey'); $('play').focus({ preventScroll: true });
@@ -627,13 +647,13 @@ for (const w of ['music', 'fx']) { const b = $('snd-' + w), show = () => { b.set
 /* ---------- the leaderboard ---------- */
 $('openBoard').onclick = async () => {
   $('ranks').replaceChildren(); $('boardMsg').textContent = 'Loading…'; sheet('board'); let all = {}, shared = false;
-  const add = (id, r, own) => { if (!r || typeof r !== 'object' || !tidy(r.name)) return; const n = k => Math.max(0, Math.floor(Number(r[k])) || 0), x = { id, name: tidy(r.name), birds: Math.min(ORDER.length, n('birds')), seeds: n('seeds'), tier: Math.min(5, Math.max(1, n('tier'))), t: n('t') }; if (!all[id] || x.t >= all[id].t) all[id] = { ...x, me: own || all[id]?.me }; };
+  const add = (id, r, own) => { if (!r || typeof r !== 'object' || !tidy(r.name)) return; const n = k => Math.max(0, Math.floor(Number(r[k])) || 0), x = { id, name: rude(tidy(r.name)) ? 'Player' : tidy(r.name), birds: Math.min(ORDER.length, n('birds')), seeds: n('seeds'), tier: Math.min(5, Math.max(1, n('tier'))), t: n('t') }; if (own || !all[id] || x.t >= all[id].t) all[id] = { ...x, me: own || all[id]?.me }; };
   try { await patient(online, 4000); } catch {}
-  if (net) try { const q = await patient(net.db.collection('board').get()); for (const d of q.docs) for (const [id, r] of Object.entries(d.data().games || {})) add(id, r); shared = true; } catch {}
+  if (net) try { for (const [id, r] of await patient(net.rows())) add(id, r); shared = true; } catch {}
   const me = S.key ? shared ? (await place(S.key)).player : S.key : ''; if (!shared) for (const [k, s] of Object.entries(read(GAMES, {}))) if (ok(s)) add(k, row(s)); if (S.key) add(me, row(S), true);
   const L = Object.values(all).sort((a, b) => b.birds - a.birds || b.seeds - a.seeds || a.t - b.t), pos = L.findIndex(r => r.me), show = L.slice(0, 100); if (pos >= 100) show.push(L[pos]);
   $('ranks').replaceChildren(...show.map(r => { const tr = document.createElement('tr'), td = (t, c) => { const e = document.createElement('td'); e.textContent = t; if (c) e.className = c; tr.append(e); return e; }; if (r.me) tr.className = 'me';
-    td(L.indexOf(r) + 1, 'n'); const w = td('', 'w'), s = document.createElement('span'); w.innerHTML = badge(r.tier); s.textContent = r.name + (r.me ? ' (you)' : ''); w.append(s); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
+    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = td('', 'w'), s = document.createElement('span'); w.innerHTML = badge(r.tier); s.textContent = r.name + (r.me ? ' (you)' : ''); w.append(s); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
   $('boardMsg').textContent = !L.length ? 'Nobody has played yet.' : shared ? 'Ranked by birds in the landscape, then by seeds.' + (canSave === false ? ' Only you can see your own row, because your progress is saved in this browser.' : '') : 'Ranked by birds in the landscape, then by seeds. This shows only the games on this device.';
 };
 $('medals').innerHTML = BADGES.map((n, i) => `<li>${badge(i + 1)}<span><b>${n}</b><small>Tier ${i + 1}: ${TIERS[i].name}</small></span></li>`).join('');
