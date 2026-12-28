@@ -11,7 +11,8 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 const KEY = 'somerset-birds-2', OLD = 'somerset-birds-1';
 const fresh = () => ({ v: 2, t: 0, seeds: 30, turn: 0, use: 1, best: 0, mood: 0, over: false, right: 0, open: null, b: {} });
 const ok = s => s && s.v === 2 && s.b && Number.isFinite(s.seeds);
-// b[id] = { seen, right, own, paid, alive, missed, know, gap, due, wrote, log, tries, hits, won, lost }. mood = 0 fine, 1 night, 2 rain, 3 storm, 4 drought, 5 fire.
+// b[id] = { seen, right, own, paid, alive, missed, know, gap, due, wrote, log, tries, hits, won, lost, when }. mood = 0 fine, 1 night, 2 rain, 3 storm, 4 drought, 5 fire.
+// bad = wrong answers in a row; bait[tier] = bait is out; since[tier] = questions since a bird that isn't in the landscape.
 function upgrade(o) { // birds earned under the first rules are kept
   const s = fresh(); if (!o || o.v !== 1 || !o.b) return null;
   s.t = o.t || 1; s.seeds = Math.max(30, o.seeds || 0); s.best = o.best || 0;
@@ -35,7 +36,8 @@ const tidy = n => String(n ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u2
 const newKey = () => { const r = crypto.getRandomValues(new Uint32Array(9)), c = n => CHARS[n % CHARS.length]; return `${WORDS[r[0] % WORDS.length]}-${[1, 2, 3, 4].map(i => c(r[i])).join('')}-${[5, 6, 7, 8].map(i => c(r[i])).join('')}`; };
 const RUDE = new RegExp(atob('ZnVja3woPzwhW2lvXSlzaGl0fCg/PCFzKWN1bnR8bmlnZ2VyfG5pZ2dhfGZhZ2dvdHx3YW5rKGVyfGluZ3wkKXxiaXRjaHx3aG9yZXxzbHV0fHBlbmlzfHZhZ2luYXxwb3Jub3woPzwhdGhlKXJhcGlzdHxebmF6aXM/JHxoaXRsZXJ8KD88IWEpdHdhdHxib2xsb2NrfGFyc2Vob2xlfGFzc2hvbGV8YmFzdGFyZHxkaWxkb3xwdXNzeXxyZXRhcmQ=')), rude = n => RUDE.test(n.toLowerCase().normalize('NFKD').replace(/[013457@$!]/g, c => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' })[c]).replace(/[^a-z]/g, ''));
 const rank = s => { let n = 1; while (n < 5 && ORDER.filter(i => BIRDS[i].tier === n && s.b[i]?.own).length >= NEED) n++; return n; };
-const row = s => ({ name: tidy(s.name), birds: ORDER.filter(i => s.b[i]?.own).length, seeds: s.seeds, tier: rank(s), t: s.t });
+const newest = s => Object.keys(s.b).filter(i => BIRDS[i] && s.b[i].own).reduce((a, i) => !a || (s.b[i].when || 0) >= (s.b[a].when || 0) ? i : a, null); // older saves have no dates: the bird met last
+const row = s => ({ ...(newest(s) && { bird: newest(s) }), name: tidy(s.name), birds: ORDER.filter(i => s.b[i]?.own).length, seeds: s.seeds, tier: rank(s), t: s.t });
 let net = null, synced = null, mine = {}, myKeys = {}, timer = 0, startT = 0, canSave = null; // canSave: true or false once we know whether this visitor may save online. net is where games are saved online (claudeNet or webNet), once it is reachable
 const hex = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const place = async key => ({ save: (await hex('somerset-save:' + bare(key))).slice(0, 40), player: (await hex('somerset-player:' + bare(key))).slice(0, 20), ticket: (await hex('somerset-ticket:' + bare(key))).slice(0, 40) });
@@ -51,7 +53,7 @@ async function push() {
   saving = true; const s = copy(S);
   try {
     const at = await place(s.key), r = row(s), old = mine[at.player]; await net.put(at, await seal(s));
-    if (!old || ['name', 'birds', 'seeds', 'tier'].some(k => old[k] !== r[k])) await net.rank(at, r, s.key);
+    if (!old || ['name', 'birds', 'seeds', 'tier', 'bird'].some(k => old[k] !== r[k])) await net.rank(at, r, s.key);
     canSave = true;
   } catch { if (net.may !== true) canSave = false; } // people with a public link can play but not save online
   saving = false; if (again) { again = false; push(); }
@@ -82,7 +84,9 @@ function webNet(url) { // saving on the public website: a Firebase database, gua
     get: at => ask(`saves/${at.save}.json`), put: (at, d) => ask(`saves/${at.save}.json?print=silent`, 'PUT', d),
     async rank(at, r) { // the ticket proves this row is ours; nobody can read it, and each change needs a later time
       const old = mine[at.player] || await ask(`board/${at.player}.json`), t = Math.max(Date.now(), (old?.t || 0) + 1), seeds = Math.min(9999999, r.seeds), x = { ...r, name: rude(r.name) ? 'Player' : r.name, seeds, t, score: r.birds * 1e7 + seeds };
-      await ask('.json?print=silent', 'PATCH', { [`board/${at.player}`]: x, [`tickets/${at.player}`]: { k: at.ticket, t } }); mine[at.player] = { ...r, t };
+      const send = v => ask('.json?print=silent', 'PATCH', { [`board/${at.player}`]: v, [`tickets/${at.player}`]: { k: at.ticket, t } });
+      try { await send(x); } catch (e) { if (!x.bird) throw e; const { bird, ...rest } = x; await send(rest); } // the database may still have rules from before the latest bird was shown
+      mine[at.player] = { ...r, t };
     },
     rows: async () => Object.entries(await ask('board.json?orderBy="score"&limitToLast=100') || {}) };
 }
@@ -108,8 +112,15 @@ const load = src => new Promise((res, rej) => { const i = new Image(); i.onload 
 // Paintings load when they're needed: birds in the landscape at the start, others when they come up.
 const wanted = {};
 const need = id => wanted[id] ||= paintings(id).catch(e => { delete wanted[id]; throw e; });
+// Each file holds several pictures end to end; PACKED has their sizes.
+async function unpack(file, sizes, type) {
+  const r = await fetch(file); if (!r.ok) throw 0; const b = await r.blob(); let at = 0;
+  return sizes.map((n, i) => URL.createObjectURL(b.slice(at, at += n, type(i))));
+}
+const albums = {}, album = id => albums[id] ||= unpack(`photos/${id}.webp`, PACKED[id][1], () => 'image/webp').catch(e => { delete albums[id]; throw e; });
 async function paintings(id) {
-  const im = await Promise.all(PARTS.map(p => load(`birds/${id}-${p}.webp`))), a = {};
+  const url = await unpack(`birds/${id}.webp`, PACKED[id][0], i => i < 6 ? 'image/webp' : 'image/jpeg'), a = { bg: url[6] };
+  const im = await Promise.all(PARTS.map((p, i) => load(url[i])));
   PARTS.forEach((p, i) => a[p] = im[i]);
   const c = a.far = document.createElement('canvas'), x = c.getContext('2d');
   c.width = a.open.width; c.height = a.open.height; x.drawImage(a.open, 0, 0);
@@ -119,7 +130,7 @@ async function paintings(id) {
 let dirty = true;
 const LOST = 'Some of the pictures didn’t load. Check your connection, then try again.';
 async function fetched(id) { // true once a bird's painting and background are ready
-  try { await Promise.all([need(id), load(`scenes/close-${id}.jpg`)]); return true; } catch { say(LOST); return false; }
+  try { await need(id); await load(art[id].bg); return true; } catch { say(LOST); return false; }
 }
 const REST = { tilt: 0, head: 0, flap: null, hop: 0, tail: 0, dx: 0 };
 function paint(c, id, x, y, u, flip, p = REST) {
@@ -127,8 +138,14 @@ function paint(c, id, x, y, u, flip, p = REST) {
   const put = (im, r) => c.drawImage(im, r[0], r[1], r[2], r[3]);
   const turn = (px, py, d) => { c.translate(px, py); c.rotate(d * Math.PI / 180); c.translate(-px, -py); };
   const wing = (im, dx) => { c.save(); c.translate(m.shoulder[0] - m.openpiv[0] + dx, m.shoulder[1] - m.openpiv[1]); c.translate(0, m.openpiv[1]); c.scale(1, p.flap); c.translate(0, -m.openpiv[1]); put(im, m.open); c.restore(); };
-  c.save(); c.translate(x + p.dx * u, y); c.scale(flip ? -u : u, u); c.translate(-m.feet[0], -m.feet[1]);
-  c.translate(0, -p.hop); put(a.legs, m.legs);
+  const swim = c === fc && BIRDS[id].swim, line = swim || m.feet[1]; // in the landscape, water birds float: swim is the height of the waterline
+  c.save(); c.translate(x + p.dx * u, y); c.scale(flip ? -u : u, u); c.translate(-m.feet[0], -line);
+  if (swim && !p.air) {
+    c.save(); c.translate(m.body[0] + m.body[2] / 2, line); c.scale(1, .13); c.lineWidth = 7;
+    for (const [r, o] of [[.56, .5], [.74, .26]]) { c.beginPath(); c.arc(0, 0, m.body[2] * r, 0, 7); c.strokeStyle = `rgba(225,240,245,${o})`; c.stroke(); }
+    c.restore(); c.beginPath(); c.rect(-400, -400, 1200, 400 + line); c.clip();
+  }
+  c.translate(0, -p.hop); if (!swim || p.air) put(a.legs, m.legs);
   turn(m.feet[0], 250, p.tilt);
   if (p.flap !== null) wing(a.far, -16);
   c.save(); turn(...(m.tp || [m.tail[0], m.tail[1] + m.tail[3] * (id === 'longtailedtit' ? .95 : .3)]), p.tail); put(a.tail, m.tail); c.restore();
@@ -171,7 +188,7 @@ const FLY = 1700; let landing = null;
 function landed(now, w) {
   const k = (now - landing.t0) / FLY; if (k >= 1) { landing = null; dirty = true; return null; }
   const e = 1 - (1 - Math.max(0, k)) ** 2.4, left = 1 - e, from = w[3] ? -1 : 1; // birds face left unless flipped
-  return { x: from * 330 * left, y: -230 * left + 26 * Math.sin(k * 9) * left, p: { ...REST, tilt: 7 * left, flap: k > .95 ? null : .15 + .85 * Math.cos(now / 38) } };
+  return { x: from * 330 * left, y: -230 * left + 26 * Math.sin(k * 9) * left, p: { ...REST, air: true, tilt: 7 * left, flap: k > .95 ? null : .15 + .85 * Math.cos(now / 38) } };
 }
 function arrive(id) {
   const d = BIRDS[id], w = d.at, x = w[0] / 1920 * fit.w, top = w[1] - w[2] * 330; $('spot').replaceChildren(); clearTimeout(arrive.off);
@@ -212,7 +229,7 @@ function hud() {
   $('count').textContent = `${n} of ${ORDER.length} birds`;
   $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
-  $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = badge(rank(S));
+  $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = badge(rank(S)) + emblem(S.name);
   owned().forEach(id => need(id).catch(() => say(LOST)));
   $('hits').replaceChildren(...owned().map(id => {
     const b = document.createElement('button'), w = BIRDS[id].at; b.setAttribute('aria-label', cap(BIRDS[id].name));
@@ -221,13 +238,23 @@ function hud() {
     return b;
   }));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
-    const k = i + 1, b = document.createElement('button'), birds = inTier(k).length, can = birds && unlocked(k) && S.seeds >= t.look; b.disabled = !can; b.className = S.use === k && can ? 'on' : '';
+    const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), can = open && S.seeds >= t.look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
     b.innerHTML = `<img src="scenes/cut${k}.webp" alt=""><b><span class="key" aria-hidden="true">${k}</span>${t.name}</b><span class="had" aria-label="${homed(k)} of ${SIZE[i]} birds in the landscape"><strong>${homed(k)}</strong>/${SIZE[i]}</span><small>${!unlocked(k) ? `Needs ${NEED} in tier ${i}` : !birds ? 'Coming soon' : !t.look ? 'Free to use' : can ? seedsText(t.look) + ' a look' : 'Needs ' + seedsText(t.look)}</small>`;
-    b.onclick = () => turn(k); return b;
+    b.onclick = () => turn(k); const a = document.createElement('button'), out = baited(k), full = open && !away(k).length; a.className = 'bait' + (out ? ' out' : ''); a.disabled = out || full || !open || S.seeds < baitCost(k);
+    a.innerHTML = `${WORM}<span>${out ? 'Bait is out' : full ? 'All birds are here' : `Bird bait, ${seedsText(baitCost(k))}`}</span>`; a.onclick = () => buyBait(k); slot.append(b, a); return slot;
   }));
 }
+const WORM = '<svg viewBox="0 0 26 16" aria-hidden="true"><path d="M3 11q3-8 7-3t7 1 6-5" fill="none" stroke="#8f3d43" stroke-width="5.4" stroke-linecap="round"/><path d="M3 11q3-8 7-3t7 1 6-5" fill="none" stroke="#ef9a92" stroke-width="3.2" stroke-linecap="round"/><path d="M12.200 7.700l-1.500 2.800M15.300 8.300l-.6 3" stroke="#b9575b" stroke-width="1.200"/></svg>';
+// Bait makes the next look through that pair find a bird that isn't in the landscape. It works once, then can be bought again.
+const baitCost = tier => 100 * tier, away = tier => inTier(tier).filter(i => !B(i).own), baited = tier => !!S.bait?.[tier] && away(tier).length > 0;
+function buyBait(k) {
+  if (busy || S.over || !inTier(k).length || !unlocked(k) || baited(k) || !away(k).length || S.seeds < baitCost(k)) return;
+  S.bait = { ...S.bait, [k]: true }; change(-baitCost(k), $('seeds')); const waiting = S.open && BIRDS[S.open]?.tier === k && !B(S.open).own;
+  say(`<b>The bait is out.</b> ${waiting ? 'After the bird you left waiting, the' : 'Your'} next look through the ${TIERS[k - 1].name.toLowerCase()} will find a bird that isn’t in your landscape.`);
+  $('tray').children[k - 1].querySelector('.pair').focus({ preventScroll: true });
+}
 const say = html => { $('toast').innerHTML = html; }; // only ever our own text
-const GLOOM = ['', '<b>Night has fallen.</b> You ran out of seeds. Earn some to bring back the sun.', '<b>Now it’s raining.</b> Earn some seeds to clear the sky.', '<b>A storm has hit.</b> Earn some seeds to calm it.', '<b>The land has dried up.</b> Earn some seeds before it catches fire.', '<b>Everything is burning.</b> One more wrong answer ends the game.'];
+const GLOOM = ['', '<b>Night has fallen.</b> A right answer brings back the sun.', '<b>It’s dark and raining.</b> Each right answer clears the weather a little.', '<b>A storm has hit.</b> Each right answer calms it a little.', '<b>The land has dried up.</b> Each right answer helps it recover.', '<b>Everything is burning.</b> One more wrong answer ends the game, and a right one puts the fire out.'];
 function welcome() {
   const n = owned().length, N = ORDER.length;
   say(S.mood ? GLOOM[S.mood] : !n ? 'Something is moving in the hedge. What will you look through?' : alive().length === N ? `<b>You’ve brought all ${N} birds to life.</b> Keep looking so you don’t forget them.` : n === N ? `<b>All ${N} birds have moved in.</b> Write a bird’s name to bring it to life.` : 'What will you look through?');
@@ -237,7 +264,8 @@ function welcome() {
 // Each bird has a level (know) and a turn when it is due again. Right answers without hints raise the level, so the
 // wait grows; a wrong answer brings it back after one or two other birds. A new bird appears only when nothing is due.
 // Every fifth question ignores all that and picks any bird in the tier, each equally likely.
-const SURPRISE = 5;
+// While birds are missing from the landscape, at least one question in every six is about a missing one. Bait does it at once.
+const SURPRISE = 5, WITHIN = 6;
 const WAIT = [3, 5, 9, 16, 28, 50, 90], level = id => B(id).know ?? (B(id).alive ? 3 : B(id).right ? 1 : 0);
 function plan(id, right, hinted) { // call once S.turn has moved on to this question
   const b = S.b[id], was = level(id), fresh = b.know === undefined && !b.right;
@@ -251,9 +279,10 @@ function plan(id, right, hinted) { // call once S.turn has moved on to this ques
   b.due = S.turn + b.gap;
 }
 function choose(tier) {
-  if (S.open && BIRDS[S.open]?.tier === tier) return S.open; // leaving a question doesn't dodge it
-  const L = inTier(tier).filter((i, _, a) => a.length === 1 || i !== last), now = S.turn + 1, late = i => (now - (B(i).due || 0)) / (B(i).gap || WAIT[level(i)]);
-  if (now % SURPRISE === 0) return pick(L);
+  const all = inTier(tier), missing = all.filter(i => !B(i).own), bait = missing.length && S.bait?.[tier];
+  if (S.open && BIRDS[S.open]?.tier === tier && !(bait && B(S.open).own)) return S.open; // leaving a question doesn't dodge it, unless bait is out
+  const force = missing.length && (bait || (S.since?.[tier] || 0) >= WITHIN - 1), L = (force ? missing : all).filter((i, _, a) => a.length === 1 || i !== last), now = S.turn + 1, late = i => (now - (B(i).due || 0)) / (B(i).gap || WAIT[level(i)]);
+  if (!force && now % SURPRISE === 0) return pick(L);
   const old = L.filter(i => B(i).seen), due = old.filter(i => (B(i).due || 0) <= now).sort((a, b) => (B(b).missed ? 1 : 0) - (B(a).missed ? 1 : 0) || late(b) - late(a));
   if (due.length) return due[0];
   const unseen = L.filter(i => !B(i).seen); if (!unseen.length) return old.sort((a, b) => (B(a).due || 0) - (B(b).due || 0))[0];
@@ -279,11 +308,11 @@ const FX = {
   4: '<g fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3"><path d="M590 385h-30v30M710 385h30v30M590 505h-30v-30M710 505h30v-30"/></g><text x="120" y="800" fill="#fff" fill-opacity=".85" font-size="28" font-weight="600" font-family="Gabarito,sans-serif">1/500  f/5.6</text>',
   5: '<g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="4"><path d="M190 130h-60v60M1110 130h60v60M190 760h-60v-60M1110 760h60v-60"/></g><circle cx="170" cy="175" r="11" fill="#ff3b30"/><text x="192" y="185" fill="#fff" font-size="28" font-weight="800" font-family="Gabarito,sans-serif">REC</text><text x="960" y="735" fill="#fff" font-size="28" font-weight="600" font-family="Gabarito,sans-serif">1,200 mm</text>'
 };
-function lens(id) { $('bg').src = `scenes/close-${id}.jpg`; $('tierFx').innerHTML = FX[S.use]; $('two').hidden = S.use > 3; $('one').hidden = S.use < 4; setPhoto(-1); drawBird(performance.now()); }
+function lens(id) { $('bg').src = art[id].bg; $('bg').dataset.bird = id; $('tierFx').innerHTML = FX[S.use]; $('two').hidden = S.use > 3; $('one').hidden = S.use < 4; setPhoto(-1); drawBird(performance.now()); }
 function setPhoto(i) {
   const L = PHOTOS[cur.id] || []; photoAt = i; const p = L[i];
   $('photo').hidden = !p; $('credit').hidden = !p; $('bird').hidden = !!p; $('bg').hidden = !!p;
-  if (p) { $('photo').src = 'photos/' + p.f; $('photo').style.objectPosition = p.pos || ''; const c = $('credit'); c.textContent = `Photo: ${p.by}, `; const a = document.createElement('a'); a.href = p.page; a.textContent = p.lic; c.append(a); }
+  if (p) { const id = cur.id, now = () => cur?.id === id && photoAt === i; $('photo').removeAttribute('src'); album(id).then(u => { if (now()) $('photo').src = u[i]; }, () => { if (now()) { setPhoto(-1); $('real').textContent = 'Photo didn’t load. Try again'; } }); $('photo').style.objectPosition = p.pos || ''; const c = $('credit'); c.textContent = `Photo: ${p.by}, `; const a = document.createElement('a'); a.href = p.page; a.textContent = p.lic; c.append(a); }
   for (const b of [$('real'), $('real2')]) { b.hidden = !L.length || cur.mode === 'quiz'; b.innerHTML = (i < 0 ? 'Show real photo' : i < L.length - 1 ? 'Next photo' : 'Back to the painting') + ' <span class="key" aria-hidden="true">→</span>'; }
 }
 const turnPhoto = by => { const n = (PHOTOS[cur.id] || []).length + 1; if (n > 1) setPhoto((photoAt + 1 + by + n) % n - 1); };
@@ -382,6 +411,8 @@ $('hint').onclick = () => {
   if (cur.given.size >= maxGiven()) { $('hint').disabled = true; $('hint').textContent = 'No more hints'; } else $('hint').textContent = 'Another letter';
   worth();
 };
+const TURNS = ['', 'night is falling.', 'it’s starting to rain.', 'a storm is coming.', 'the land is drying up.', 'the landscape has caught fire.', 'the fire has taken everything.'];
+const EASE = ['The sun is out again.', 'The rain has stopped, but it’s still dark.', 'The storm has passed, but it’s still raining.', 'The land is green again, but a storm is blowing.', 'The fire is out, but the land is dry.'];
 async function answer(n, btn) {
   if (busy || cur.lock) return; const { id, mode, kind } = cur, d = BIRDS[id], t = tierOf(id), right = n === d.name;
   if (mode === 'quiz') return quizAnswer(right, btn);
@@ -389,12 +420,13 @@ async function answer(n, btn) {
   if (right) {
     const earn = reward(), woke = kind === 'type' && !b.alive, calm = S.mood > 0;
     if (kind === 'type') b.wrote = wrote(id) + 1; b.right++; S.right++; if (woke) b.alive = true;
-    news = calm ? 'You earned some seeds, so the sun is out again.' : woke ? 'You brought it to life. Look for it in the landscape.' : '';
-    note(id, cur.fact || cur.given.size ? 'h' : 'r', earn); if (btn) btn.className = 'yes'; change(earn, btn || $('slots'));
+    news = calm ? EASE[S.mood - 1] : woke ? 'You brought it to life. Look for it in the landscape.' : '';
+    note(id, cur.fact || cur.given.size ? 'h' : 'r', earn); if (btn) btn.className = 'yes'; change(earn, btn || $('slots'), false, 'right');
     if (b.alive && b.own) { cur.happy = true; setPhoto(-1); act(id, 'flap', 150); setTimeout(() => cur?.id === id && act(id, 'feed'), 1700); setTimeout(() => cur?.id === id && act(id, 'look'), 4600); }
   } else {
     if (btn) { btn.className = 'no'; [...$('opts').children].find(e => e.dataset.name === d.name).className = 'yes'; }
-    $('msg').textContent = `It’s a ${d.name}.`; const cost = loss(id); note(id, 'w', -Math.min(cost, S.seeds)); crisis = change(-cost, $('seeds2'), true);
+    $('msg').textContent = `It’s a ${d.name}.`; const cost = loss(id); note(id, 'w', -Math.min(cost, S.seeds)); const below = cost > S.seeds, dark = S.mood; crisis = change(-cost, $('seeds2'), true, 'wrong');
+    news = crisis ? `${below ? 'You’re out of seeds' : dark ? 'That’s another wrong answer' : 'That’s three wrong in a row'}, and ${TURNS[S.over ? 6 : S.mood]}` : S.bad === 2 ? 'That’s two wrong in a row. One more and the weather turns.' : '';
   }
   await wait(right ? 650 : 1300); if (cur?.id !== id) return;
   finish(right, news, crisis);
@@ -407,7 +439,7 @@ $('skip').onclick = () => { // names the bird, costs nothing, and brings it back
 function finish(right, news, crisis) {
   const id = cur.id, d = BIRDS[id], t = tierOf(id), b = B(id), now = TIERS[S.use - 1];
   $('q').hidden = true; $('done').hidden = false; $('dName').textContent = right ? cap(d.name) : `It was a ${d.name}`;
-  $('dFact').textContent = `${d.fact} ${d.more}`; $('dNews').textContent = crisis ? ['', 'You’re out of seeds, and night is falling.', 'You’re out of seeds, and it’s starting to rain.', 'You’re out of seeds, and a storm is coming.', 'You’re out of seeds, and the land is drying up.', 'You’re out of seeds, and the landscape has caught fire.', 'You’re out of seeds, and the fire has taken everything.'][S.over ? 6 : S.mood] : news;
+  $('dFact').textContent = `${d.fact} ${d.more}`; $('dNews').textContent = news;
   $('dNews').hidden = !$('dNews').textContent; $('dNews').className = crisis ? 'bad' : '';
   const sell = right && cur.kind === 'pick' && !b.own, can = S.seeds >= t.buy; $('buy').hidden = !sell; $('buy').disabled = !can;
   $('buyText').textContent = can ? `${seedsText(t.buy)}, leaves you ${S.seeds - t.buy}` : `${seedsText(t.buy)}, you have ${S.seeds}`;
@@ -417,14 +449,17 @@ function finish(right, news, crisis) {
 }
 $('buy').onclick = async () => {
   if (busy || $('done').hidden) return; const id = cur.id, t = tierOf(id); if (B(id).own || S.seeds < t.buy) return;
-  busy = true; $('buy').disabled = true; S.b[id] = { ...B(id), own: true, paid: t.buy, alive: false }; change(-t.buy, $('seeds2')); await wait(still.matches ? 300 : 950); busy = false;
+  busy = true; $('buy').disabled = true; S.b[id] = { ...B(id), own: true, paid: t.buy, alive: false, when: Date.now() }; const spare = S.bait?.[BIRDS[id].tier] && !away(BIRDS[id].tier).length ? baitCost(BIRDS[id].tier) : 0; if (spare) S.bait = { ...S.bait, [BIRDS[id].tier]: false }; // bait left over when the tier is complete is paid back
+  change(spare - t.buy, $('seeds2')); await wait(still.matches ? 300 : 950); busy = false;
   home(); arrive(id); const up = BIRDS[id].tier + 1, opens = up < 6 && homed(up - 1) === NEED;
   say(opens ? `<b>${NEED} birds from tier ${up - 1} have moved in.</b> ${inTier(up).length ? `You can now use the ${TIERS[up - 1].name.toLowerCase()}.` : `The ${TIERS[up - 1].name.toLowerCase()} will open when its birds arrive.`}` : `<b>The ${BIRDS[id].name} has moved in.</b> Next time you see one, write its name to bring it to life.`);
 };
 async function turn(tier) {
   if (busy || S.over || !inTier(tier).length || !unlocked(tier)) return; const t = TIERS[tier - 1]; if (S.seeds < t.look) return;
   busy = true; S.use = tier; const id = choose(tier); if (!await fetched(id)) { busy = false; return; } if (t.look) { change(-t.look, $('scope').hidden ? $('seeds') : $('seeds2')); await wait(still.matches ? 200 : 600); } busy = false;
-  const b = B(id), first = !b.seen; S.open = id; save(); ask(id, 'learn', b.own ? 'type' : 'pick');
+  const b = B(id), first = !b.seen;
+  if (id !== S.open) { S.since = { ...S.since, [tier]: b.own ? (S.since?.[tier] || 0) + 1 : 0 }; if (!b.own && S.bait?.[tier]) S.bait = { ...S.bait, [tier]: false }; } // a new question
+  S.open = id; save(); ask(id, 'learn', b.own ? 'type' : 'pick');
   await reveal(id, first); if (cur?.id === id && !cur.lock) Sound.bird(id); if (cur?.kind === 'type' && matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true });
 }
 $('next').onclick = () => turn(S.use); $('back').onclick = () => home();
@@ -432,10 +467,14 @@ function home() { Sound.hush(); runId++; busy = false; const id = cur?.id; cur =
 $('leave').onclick = home;
 
 /* ---------- seeds: every gain and loss is shown ---------- */
-function change(n, from, bad) { // returns true if the player would have gone below zero
-  const rect = from.getBoundingClientRect(), old = S.seeds, crisis = n < 0 && old + n < 0;
+// The weather: three wrong answers in a row, or running out of seeds, brings night. From then on each wrong answer moves
+// it a step nearer to fire, and each right answer a step back. Once it is fine again, the count starts from nothing.
+const ROW = 3;
+function change(n, from, bad, said) { // said is 'right' or 'wrong' after an answer. Returns true if the weather got worse
+  const rect = from.getBoundingClientRect(), old = S.seeds; let crisis = false;
   S.seeds = Math.max(0, old + n);
-  if (crisis) { if (S.mood === 5) S.over = true; else S.mood++; } else if (n > 0) S.mood = 0;
+  if (said === 'right') { S.bad = 0; if (S.mood) S.mood--; }
+  if (said === 'wrong') { S.bad = (S.bad || 0) + 1; crisis = S.mood > 0 || old + n < 0 || S.bad >= ROW; if (crisis) { S.bad = 0; if (S.mood === 5) S.over = true; else S.mood++; } }
   save(); scatter(n, rect); Sound.seeds(n, bad); return crisis;
 }
 let countRun = 0;
@@ -540,7 +579,7 @@ function quizCard(done) {
 }
 $('openQuiz').onclick = () => quizCard();
 document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { quiz = { lives: 3, score: 0, kind: b.dataset.q, bag: [] }; sheet('', false); quizNext(); });
-async function quizNext() { if (!quiz.bag.length) { quiz.bag = shuffle([...ORDER]); if (quiz.bag.at(-1) === last) quiz.bag.reverse(); } const id = quiz.bag.pop(); last = id; const z = quiz; if (!await fetched(id)) { if (quiz === z) { home(); say(LOST); } return; } if (quiz !== z) return; ask(id, 'quiz', z.kind); reveal(id, false).then(() => { if (quiz === z && cur?.id === id && !cur.lock) Sound.bird(id); return quiz; }).then(() => quiz && quiz.kind === 'type' && $('guess').focus({ preventScroll: true })); }
+async function quizNext() { if (!quiz.bag.length) { quiz.bag = shuffle(ORDER.filter(i => unlocked(BIRDS[i].tier))); if (quiz.bag.at(-1) === last) quiz.bag.reverse(); } const id = quiz.bag.pop(); last = id; const z = quiz; if (!await fetched(id)) { if (quiz === z) { home(); say(LOST); } return; } if (quiz !== z) return; ask(id, 'quiz', z.kind); reveal(id, false).then(() => { if (quiz === z && cur?.id === id && !cur.lock) Sound.bird(id); return quiz; }).then(() => quiz && quiz.kind === 'type' && $('guess').focus({ preventScroll: true })); }
 async function quizAnswer(right, btn) {
   const z = quiz, d = BIRDS[cur.id]; cur.lock = true;
   if (right) { z.score++; } else z.lives--;
@@ -554,7 +593,7 @@ async function quizAnswer(right, btn) {
 $('openKit').onclick = () => {
   $('cards').replaceChildren(...TIERS.map((t, i) => {
     const c = document.createElement('article'); c.className = 'card';
-    c.innerHTML = `<img src="scenes/tier${i + 1}.jpg" alt="${t.alt}"><div><h2>${t.name}</h2><p>${t.text}</p><dl><dt>To use it</dt><dd>${i ? `${NEED} birds in tier ${i}` : 'Always open'}</dd><dt>One look</dt><dd>${t.look || 'Free'}</dd><dt>Pick the name</dt><dd>+${t.pick}</dd><dt>Write the name</dt><dd>+${t.type}</dd><dt>Wrong answer</dt><dd>−${t.wrong}${t.cut ? ` and ${t.cut}%` : ''}</dd><dt>Buy a bird</dt><dd>${t.buy}</dd></dl></div>`; return c;
+    c.innerHTML = `<img src="scenes/tier${i + 1}.jpg" alt="${t.alt}"><div><h2>${t.name}</h2><p>${t.text}</p><dl><dt>To use it</dt><dd>${i ? `${NEED} birds in tier ${i}` : 'Always open'}</dd><dt>One look</dt><dd>${t.look || 'Free'}</dd><dt>Pick the name</dt><dd>+${t.pick}</dd><dt>Write the name</dt><dd>+${t.type}</dd><dt>Wrong answer</dt><dd>−${t.wrong}${t.cut ? ` and ${t.cut}%` : ''}</dd><dt>Buy a bird</dt><dd>${t.buy}</dd><dt>Bird bait</dt><dd>${baitCost(i + 1)}</dd></dl></div>`; return c;
   })); sheet('kit');
 };
 function portrait(c, id) { // centred, and shrunk if a long tail or bill needs the room
@@ -584,7 +623,7 @@ addEventListener('keydown', e => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const open = document.querySelector('.sheet:not([hidden])'), k = e.key.toLowerCase();
   if (k === 'escape') { if (open) { if (open.id !== 'over' && open.id !== 'start') sheet('', false); } else if (!$('scope').hidden) home(); else if (!$('dock').hidden) menu(false); return; }
   if (open) return;
-  if ($('scope').hidden) { if (/^[1-5]$/.test(k) && !$('dock').hidden) $('tray').children[k - 1]?.click(); return; }
+  if ($('scope').hidden) { if (/^[1-5]$/.test(k) && !$('dock').hidden) $('tray').children[k - 1]?.querySelector('.pair').click(); return; }
   const by = { arrowright: 1, arrowleft: -1 }[k]; if (by && !($('real').hidden && $('real2').hidden)) { e.preventDefault(); turnPhoto(by); return; }
   if (k === 'arrowdown' && !$('hear').hidden) { e.preventDefault(); $('hear').click(); return; }
   if (!$('done').hidden) { if (k === 'b' && !$('buy').hidden) $('buy').click(); if (k === 'n' && !$('next').hidden) $('next').click(); return; }
@@ -603,6 +642,10 @@ const ART = [
 ];
 const badge = n => `<svg class="badge b${n}" viewBox="0 0 48 48" role="img" aria-label="${BADGES[n - 1]}"><title>${BADGES[n - 1]}: can use tier ${n}</title>${ART[n - 1]}</svg>`;
 
+// A special emblem for one name only.
+const EMBLEM = `<svg class="badge emblem" viewBox="0 0 48 48" role="img" aria-label="Legend emblem"><title>Legend</title><polygon points="${star(24, 24, 23.5, 16.5, 10)}" fill="#7d0f14" stroke="#2a0507" stroke-width="1"/><polygon points="${star(24, 24, 20, 15.5, 10)}" fill="#17110c" stroke="url(#bGold)" stroke-width="1.6"/><path d="M15 23Q6 21 1 10q1 14 10 20-4 0-6-2 4 8 12 7zM33 23q9-2 14-13-1 14-10 20 4 0 6-2-4 8-12 7z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1"/><path d="M24 9c-8 0-12.500 5.500-12.500 12 0 4.500 2 7 4.500 8.500l.8 5.500h14.400l.8-5.500c2.500-1.500 4.500-4 4.500-8.500 0-6.500-4.500-12-12.500-12z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1.3"/><path d="M14.500 20.500q4.500-2 7.500 1.500 0 5.500-4 5.500-3.800 0-3.500-7zM33.500 20.500q-4.500-2-7.500 1.500 0 5.500 4 5.500 3.800 0 3.500-7z" fill="#17110c"/><circle class="glint" cx="18.500" cy="23.700" r="1.500" fill="#ff3b2f"/><circle class="glint" cx="29.500" cy="23.700" r="1.500" fill="#ff3b2f"/><path d="M24 26.500l-1.800 3.800h3.600z" fill="#17110c"/><path d="M20 35v-3.500M22.700 35v-3.500M25.300 35v-3.500M28 35v-3.500" stroke="#6b4304" stroke-width="1.200"/><path d="M17 11l1-7 3.500 4L24 2l2.500 6L30 4l1 7q-7-3.500-14 0z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1"/><circle cx="24" cy="7.500" r="1.500" fill="#ff3b2f"/></svg>`;
+const emblem = name => /^justin$/i.test(tidy(name)) ? EMBLEM : '';
+
 /* ---------- the start screen ---------- */
 const box = id => { for (const p of ['hello', 'loadKey', 'gotKey']) $(p).hidden = p !== id; sheet('start'); };
 const some = r => `${r.birds} ${r.birds === 1 ? 'bird' : 'birds'} and ${seedsText(r.seeds)}`;
@@ -610,7 +653,7 @@ function title() {
   const typed = $('name').value, here = read(GAMES, {}); if (S.key) here[S.key] ||= S; const list = { ...myKeys }; for (const k in here) if (ok(here[k]) && !(list[k]?.t > here[k].t)) list[k] = row(here[k]);
   const early = !S.key && S.t > 0 && Object.keys(S.b).length > 0; // progress from before there were names
   $('games').replaceChildren(...Object.entries(list).sort((a, b) => (b[0] === S.key) - (a[0] === S.key) || b[1].t - a[1].t).slice(0, 4).map(([k, r], i) => {
-    const b = document.createElement('button'), n = document.createElement('b'), m = document.createElement('small'), t = document.createElement('span'); b.className = i ? 'plain' : 'go'; b.innerHTML = badge(Math.min(5, Math.max(1, r.tier | 0)));
+    const b = document.createElement('button'), n = document.createElement('b'), m = document.createElement('small'), t = document.createElement('span'); b.className = i ? 'plain' : 'go'; b.innerHTML = badge(Math.min(5, Math.max(1, r.tier | 0))) + emblem(r.name);
     n.textContent = `Carry on as ${tidy(r.name) || 'Player'}`; m.textContent = some({ birds: r.birds | 0, seeds: r.seeds | 0 }); t.append(n, m); b.append(t); b.onclick = async () => { if (await openGame(k, b) !== 'ok') $('nameMsg').textContent = 'That game can’t be reached right now. Try again in a moment.'; }; return b; }));
   const any = $('games').children.length > 0; $('newHead').textContent = early ? `Your ${some(row(S))} are safe. Add your name to get a game key.` : any ? 'Or start a new game' : 'What’s your name?';
   $('begin').textContent = early ? 'Keep my progress' : 'Start a new game'; $('begin').className = any ? 'plain' : 'go'; $('name').value = typed; box('hello'); if (!any && matchMedia('(hover:hover)').matches) $('name').focus({ preventScroll: true });
@@ -645,15 +688,19 @@ $('copyKey').onclick = () => copyKey(S.key, $('copied')); $('copyKey2').onclick 
 for (const w of ['music', 'fx']) { const b = $('snd-' + w), show = () => { b.setAttribute('aria-pressed', Sound.on[w]); b.textContent = `${w === 'music' ? 'Music' : 'Sounds'}: ${Sound.on[w] ? 'on' : 'off'}`; }; b.onclick = () => { Sound.set(w, !Sound.on[w]); show(); }; show(); }
 
 /* ---------- the leaderboard ---------- */
+const seenRow = new IntersectionObserver(L => L.forEach(e => { if (!e.isIntersecting) return; seenRow.unobserve(e.target); const id = e.target.dataset.id; need(id).then(() => portrait(e.target.getContext('2d'), id)).catch(() => {}); })); // paintings load only for the rows on screen
+function latest(cell, id) { // the last bird this player added to their landscape
+  if (!id) return; const c = document.createElement('canvas'), n = cap(BIRDS[id].name); c.width = 312; c.height = 264; c.dataset.id = id; c.title = n; c.setAttribute('role', 'img'); c.setAttribute('aria-label', n); cell.append(c); seenRow.observe(c);
+}
 $('openBoard').onclick = async () => {
   $('ranks').replaceChildren(); $('boardMsg').textContent = 'Loading…'; sheet('board'); let all = {}, shared = false;
-  const add = (id, r, own) => { if (!r || typeof r !== 'object' || !tidy(r.name)) return; const n = k => Math.max(0, Math.floor(Number(r[k])) || 0), x = { id, name: rude(tidy(r.name)) ? 'Player' : tidy(r.name), birds: Math.min(ORDER.length, n('birds')), seeds: n('seeds'), tier: Math.min(5, Math.max(1, n('tier'))), t: n('t') }; if (own || !all[id] || x.t >= all[id].t) all[id] = { ...x, me: own || all[id]?.me }; };
+  const add = (id, r, own) => { if (!r || typeof r !== 'object' || !tidy(r.name)) return; const n = k => Math.max(0, Math.floor(Number(r[k])) || 0), x = { id, name: rude(tidy(r.name)) ? 'Player' : tidy(r.name), birds: Math.min(ORDER.length, n('birds')), seeds: n('seeds'), tier: Math.min(5, Math.max(1, n('tier'))), t: n('t'), bird: Object.hasOwn(BIRDS, r.bird) ? r.bird : null }; if (own || !all[id] || x.t >= all[id].t) all[id] = { ...x, me: own || all[id]?.me }; };
   try { await patient(online, 4000); } catch {}
   if (net) try { for (const [id, r] of await patient(net.rows())) add(id, r); shared = true; } catch {}
   const me = S.key ? shared ? (await place(S.key)).player : S.key : ''; if (!shared) for (const [k, s] of Object.entries(read(GAMES, {}))) if (ok(s)) add(k, row(s)); if (S.key) add(me, row(S), true);
   const L = Object.values(all).sort((a, b) => b.birds - a.birds || b.seeds - a.seeds || a.t - b.t), pos = L.findIndex(r => r.me), show = L.slice(0, 100); if (pos >= 100) show.push(L[pos]);
   $('ranks').replaceChildren(...show.map(r => { const tr = document.createElement('tr'), td = (t, c) => { const e = document.createElement('td'); e.textContent = t; if (c) e.className = c; tr.append(e); return e; }; if (r.me) tr.className = 'me';
-    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = td('', 'w'), s = document.createElement('span'); w.innerHTML = badge(r.tier); s.textContent = r.name + (r.me ? ' (you)' : ''); w.append(s); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
+    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = badge(r.tier); s.textContent = r.name + (r.me ? ' (you)' : ''); w.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); latest(td('', 'l'), r.bird); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
   $('boardMsg').textContent = !L.length ? 'Nobody has played yet.' : shared ? 'Ranked by birds in the landscape, then by seeds.' + (canSave === false ? ' Only you can see your own row, because your progress is saved in this browser.' : '') : 'Ranked by birds in the landscape, then by seeds. This shows only the games on this device.';
 };
 $('medals').innerHTML = BADGES.map((n, i) => `<li>${badge(i + 1)}<span><b>${n}</b><small>Tier ${i + 1}: ${TIERS[i].name}</small></span></li>`).join('');
