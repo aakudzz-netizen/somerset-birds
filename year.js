@@ -13,21 +13,21 @@ const PLACES = { // for each tier: its pictures, and where each bird lands (x, y
 const STORY = { // why the player is there, told once before each big year
   1: 'Your grandfather kept a bird list for fifty years, through gales, floods and two divorces. One line was never ticked: <b>“Wales. One whole year. Every last one.”</b> Last night his notebook fell open at that page, and out slid a red scale, still warm and as big as your hand. So you’ve quit your job, kissed the cat goodbye and caught the last train west. The mountains are waiting. Something in the lake is waiting too. You have one year, and nobody in your family has ever finished it.'
 };
-const EXCUSES = [ // why you gave up. The news in them is from 2026, so change them as it gets old
-  'You went home for dry socks and saw GTA 6 sitting there. You’d waited thirteen years for it, so you said “just ten minutes”. That was in November. The socks are still wet.',
-  'You told everyone you were doing fieldwork. You were in GTA 6, on a pier, trying to identify a pelican.',
-  'The dragon bought GTA 6 as well. Now neither of you goes outside, and it keeps stealing your car.',
-  'It was a choice between a fifth morning in a wet hedge and GTA 6. The hedge never stood a chance.',
-  'You were going to post your bird list home. Then you saw that a first-class stamp costs £1.80, and you had to lie down.',
-  'You looked up from your binoculars to watch England lead Argentina in the World Cup semi-final. You haven’t felt like looking at anything since.',
-  'You waited at the station for HS2 to take you to the next bird. It’s expected to cost £102.7 billion, and it’s still the hardest thing to spot in Britain.',
-  'You lost your phone signal behind a mountain for a few days. When it came back there was a new prime minister, and you needed a sit-down and a biscuit.',
-  'After a 38-degree summer and a hosepipe ban, it finally rained in Wales. All of it. On you.',
-  'David Attenborough turned 100 and had a wasp named after him. You had a sandwich taken off you by a gull, and called it a day.'
+const EXCUSES = [ // why some birds got away: ten, all about Wales. The news in them is from 2026, so change them as it gets old
+  'The bothy had no heating, no hot water and, somehow, GTA 6. You’d waited thirteen years for it, so you said “just ten minutes”. That was in November.',
+  'The Welsh dragon bought GTA 6. It can’t hold the controller, so you’ve been doing its missions for it, and it still parks your car in the lake.',
+  'You told the whole valley you were out doing fieldwork. You were in GTA 6, on a pier, trying to identify a pelican in Welsh.',
+  'Wales won a Six Nations match for the first time in over three years. You joined in the singing, and every bird within five miles left.',
+  'Drought was declared across the whole of Wales. You refused to believe it, and spent the summer under an umbrella, waiting to be proved right.',
+  'Harry Potter fans got a £430 million power cable moved away from Dobby’s grave on a Pembrokeshire beach. You went to pay your respects, and came back with one sock.',
+  'A rare orange octopus turned up on a beach in Tenby. You spent a month looking for it in the bird book.',
+  'You took the train to Butetown, Cardiff’s new station with one train a week. You’re still waiting for the one back.',
+  'Star Wars came out in Welsh. You practised your Darth Vader voice on a hillside for three weeks, and only the sheep stayed to listen.',
+  'You sat at a little Welsh station waiting for HS2. It’s expected to cost £102.7 billion, and it doesn’t come to Wales.'
 ];
 const BigYear = G => {
   const { $, BIRDS, PHOTOS, Sound, still, cap, letters, far, shuffle } = G, root = $('year'), land = $('yLand'), bc = $('yBirds').getContext('2d'), N = 8;
-  const FLY = 5000, GAP = 2000, STAY = 20, LESS = 3, GRAVES = 5, HURRY = 5, OUT = 1700, RAISE = 300; // ms to fly in, ms between a landing and the next bird setting off, seconds to stay, seconds lost for a wrong name, graves that end it, red seconds, ms for a bird to leave, ms to raise the binoculars
+  const FLY = 5000, GAP = 2000, STAY = 18, LESS = 3, HURRY = 5, OUT = 1700, RAISE = 300; // ms to fly in, ms between a landing and the next bird setting off, seconds to stay, seconds lost for a wrong name, red seconds, ms for a bird to leave, ms to raise the binoculars
   const MONTHS = ['March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February'], ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
   let Y = null, fit = { w: 0, h: 0 }, last = 0, bits = [], paintYear = null, place = null, spy = null, excuse = ''; // Y is the run: { tier, queue, n, at, birds, named, lost, wrong, clock, state }
 
@@ -58,7 +58,7 @@ const BigYear = G => {
     if (!read) await new Promise(go => card(`<h1>A big year in ${P.name}</h1><p class="yStory">${STORY[tier]}</p>`, ['Go to ' + P.name, () => { card(`<h1>A big year in ${P.name}</h1><p>Getting the four seasons ready…</p>`, ['Back', leave]); go(); }], ['Back', leave])); if (root.hidden) return;
     try { const [map, ponies, people, ...I] = await Promise.all([`${P.file}-map.png`, `${P.file}-life.webp`, `${P.file}-people.webp`].map(f => load('scenes/' + f)).concat(files.map(load))); if (root.hidden) return; paintYear = painter(I, map); wake(ponies, people); } catch { if (!root.hidden) card(`<h1>A big year in ${P.name}</h1><p>Some of the pictures didn’t load. Check your connection, then try again.</p>`, ['Try again', () => start(tier)], ['Back', leave]); return; }
     paintYear(0, performance.now()); const best = G.best(tier);
-    card(`<h1>A big year in ${P.name}</h1><p>All ${total} birds of tier ${tier} fly in, one after another, while the year goes round from spring to spring.</p><ul><li><b>Write a bird’s name before its time runs out.</b> Each stays ${STAY} seconds. Any bird on screen counts, in any order.</li><li><b>A wrong name costs ${LESS} seconds</b> for every bird that has landed.</li><li><b>Press a bird</b> to see a real photo of it. Its time keeps running.</li><li><b>${GRAVES} gravestones</b> end your big year.</li></ul><p>${best ? `Your best is ${best} of ${total}.` : 'You haven’t set a best yet.'}</p>`, ['Start my big year', () => begin(tier)], ['Back', leave]);
+    card(`<h1>A big year in ${P.name}</h1><p>All ${total} birds of tier ${tier} fly in, one after another, while the year goes round from spring to spring.</p><ul><li><b>Write a bird’s name before its time runs out.</b> Each stays ${STAY} seconds. Any bird on screen counts, in any order.</li><li><b>A wrong name costs ${LESS} seconds</b> for every bird that has landed.</li><li><b>Press a bird</b> to see a real photo of it. Its time keeps running.</li><li><b>Out of time?</b> The bird flies away, and the year goes on to the end.</li></ul><p>${best ? `Your best is ${best} of ${total}.` : 'You haven’t set a best yet.'}</p>`, ['Start my big year', () => begin(tier)], ['Back', leave]);
   }
   function begin(tier) {
     const queue = G.order?.(tier) || shuffle([...G.inTier(tier)]); Y = { tier, queue, total: queue.length, n: 0, birds: [], coming: null, named: 0, lost: 0, wrong: 0, fast: null, clock: 0, state: 'on', best: G.best(tier) };
@@ -77,17 +77,17 @@ const BigYear = G => {
     for (const b of [...Y.birds]) {
       b.t += dt;
       if (b.state === 'in' && b.t >= FLY) { b.state = 'here'; b.t = 0; b.bub.hidden = b.hit.hidden = false; b.act = 900; if (Y.coming === b) Y.coming = null; hud(); }
-      else if (b.state === 'here') { const was = b.left; b.left -= dt / 1000; if (b.left <= HURRY && Math.ceil(was) !== Math.ceil(b.left) && b.left > 0) Sound.tock(b.left < 3); if ((b.act -= dt) < 0 && !still.matches) { G.act(b.id, G.pick(['look', 'look', 'feed', 'flap'])); b.act = 2600 + Math.random() * 3200; } if (b.left <= 0) die(b); }
+      else if (b.state === 'here') { const was = b.left; b.left -= dt / 1000; if (b.left <= HURRY && Math.ceil(was) !== Math.ceil(b.left) && b.left > 0) Sound.tock(b.left < 3); if ((b.act -= dt) < 0 && !still.matches) { G.act(b.id, G.pick(['look', 'look', 'feed', 'flap'])); b.act = 2600 + Math.random() * 3200; } if (b.left <= 0) miss(b); }
       else if (b.state === 'out' && b.t >= OUT) Y.birds.splice(Y.birds.indexOf(b), 1);
     }
-    if (Y.state === 'on' && (Y.lost >= GRAVES || Y.n >= Y.total && !Y.birds.some(b => b.state === 'here' || b.state === 'in'))) { Y.state = 'ending'; if (spy) shut(); setTimeout(finish, still.matches ? 600 : 2300); }
+    if (Y.state === 'on' && Y.n >= Y.total && !Y.birds.some(b => b.state === 'here' || b.state === 'in')) { Y.state = 'ending'; if (spy) shut(); setTimeout(finish, still.matches ? 600 : 2300); }
   }
   function right(b) {
     Y.named++; const took = b.state === 'here' ? STAY - b.left : 0; if (b.state === 'here' && (!Y.fast || took < Y.fast.s)) Y.fast = { id: b.id, s: b.t / 1000 }; // a bird named in the air turns round, and a ghost keeps the year's pace
     b.from = b.state === 'in' ? route(b, b.t / FLY) : { x: b.w[0], y: b.w[1] }; if (Y.coming === b) Y.coming = { id: b.id, t: b.t, ghost: true }; b.state = 'out'; b.t = 0; b.hit.remove(); b.bub.remove(); burst(b); name(b, 'yes'); Sound.seeds(24); say(`<b>${cap(BIRDS[b.id].name)}.</b> That’s right.`, 'yes'); if (spy === b) shut(); hud();
   }
-  function die(b) {
-    b.state = 'dead'; b.t = 0; b.hit.remove(); b.bub.remove(); Y.lost++; name(b, 'no'); smoke(b); Sound.seeds(-8, true); say(`Too late. It was a <b>${BIRDS[b.id].name}</b>.`, 'no'); if (spy === b) shut(); hud(); $('yGraves').animate?.([{ transform: 'scale(1.35)' }, { transform: 'none' }], 500);
+  function miss(b) { // out of time: the bird flies away, and the year goes on
+    b.from = { x: b.w[0], y: b.w[1] }; b.state = 'out'; b.t = 0; b.hit.remove(); b.bub.remove(); Y.lost++; name(b, 'no'); Sound.seeds(-8, true); say(`It flew away. It was a <b>${BIRDS[b.id].name}</b>.`, 'no'); if (spy === b) shut(); hud(); $('yGone').animate?.([{ transform: 'scale(1.35)' }, { transform: 'none' }], 500);
   }
   function check() { // one box for every bird on screen; through the binoculars, only that bird counts
     if (!Y || Y.state !== 'on') return; const g = letters($('yIn').value.toLowerCase()), pool = spy ? [spy] : open(), L = b => letters(BIRDS[b.id].name.toLowerCase()); if (!g) return; const hit = pool.find(b => L(b) === g);
@@ -99,8 +99,8 @@ const BigYear = G => {
   }
   function finish() {
     if (!Y || Y.state === 'over') return; Y.state = 'over'; const { tier, named: n, total, lost } = Y, old = G.best(tier), top = n > old; if (top) G.record(tier, n); Y.best = Math.max(old, n); hud(); if (top) Sound.prize(1000);
-    const m = MONTHS[Math.min(11, Math.floor(phase() * 12))], all = lost < GRAVES; if (!all) { const L = EXCUSES.filter(e => e !== excuse); excuse = G.pick(L); }
-    card(`<h1>${n === total ? 'A perfect big year!' : all ? 'You finished your big year' : `Your big year ended in ${m}`}</h1><p class="yBig">${n}<small> of ${total} birds named</small></p>${top ? '<p class="yNew">That’s a new best!</p>' : ''}<p class="yStory">${all ? n === total ? 'You ticked the last line in your grandfather’s notebook. The dragon looked away first.' : 'The year is over and the notebook is almost full. The cat has forgiven you.' : excuse}</p><p id="yRival" role="status"></p><dl><dt>Your best</dt><dd>${Y.best}</dd><dt>Gravestones</dt><dd>${lost}</dd><dt>Wrong names</dt><dd>${Y.wrong}</dd>${Y.fast ? `<dt>Quickest</dt><dd>${cap(BIRDS[Y.fast.id].name)}, ${Y.fast.s.toFixed(1)} s</dd>` : ''}</dl>`, ['Go again', () => begin(tier)], ['Back to Somerset', leave]); rival(tier, Y.best, total);
+    if (lost) { const L = EXCUSES.filter(e => e !== excuse); excuse = G.pick(L); }
+    card(`<h1>${n === total ? 'A perfect big year!' : 'You finished your big year'}</h1><p class="yBig">${n}<small> of ${total} birds named</small></p>${top ? '<p class="yNew">That’s a new best!</p>' : ''}<p class="yStory">${lost ? `<b>Why ${lost === total ? 'they all' : lost === 1 ? 'one' : lost} got away:</b> ${excuse}` : 'You ticked the last line in your grandfather’s notebook. The dragon looked away first.'}</p><p id="yRival" role="status"></p><dl><dt>Your best</dt><dd>${Y.best}</dd><dt>Flew away</dt><dd>${lost}</dd><dt>Wrong names</dt><dd>${Y.wrong}</dd>${Y.fast ? `<dt>Quickest</dt><dd>${cap(BIRDS[Y.fast.id].name)}, ${Y.fast.s.toFixed(1)} s</dd>` : ''}</dl>`, ['Go again', () => begin(tier)], ['Back to Somerset', leave]); rival(tier, Y.best, total);
   }
   function rival(tier, n, total) { // who is just above the player on this tier's big year
     const run = Y, say = (...x) => { const e = $('yRival'); if (e && Y === run && Y.state === 'over') e.replaceChildren(...x); }, bold = t => { const b = document.createElement('b'); b.textContent = t; return b; }; say('Looking up who is above you…');
@@ -179,19 +179,11 @@ const BigYear = G => {
       if (b.state === 'here') { if (spy !== b || $('yScope').hidden) G.paint(bc, b.id, x, y, u, f, G.pose(b.id, now)); }
       else if (b.state === 'in') { if (b.t < 0) continue; const k = b.t / FLY, p = route(b, k); G.paint(bc, b.id, p.x, p.y, u * (1.25 - .25 * ease(k)), f, { ...P, air: true, tilt: 6 * (1 - k), flap: k > .985 ? null : flapping(b, now, k) }); }
       else if (b.state === 'out') { const k = b.t / OUT, e = k * k, q = Math.max(0, k - .12) ** 1.6, dir = f ? 1 : -1; bc.globalAlpha = 1 - ease((k - .75) * 4); G.paint(bc, b.id, b.from.x + dir * 760 * q, b.from.y - 460 * q, u * (1 + .15 * e), f, { ...P, air: true, tilt: -7, flap: .15 + .85 * Math.cos(now / 34) }); bc.globalAlpha = 1; }
-      else grave(b, now);
     }
     sparks(now);
   }
-  function grave(b) { // the bird fades into a puff of smoke and a stone rises where it stood
-    const [x, y, u, f] = b.w, k = ease((b.t - 250) / 700), s = Math.max(.62, u / .2 * .95); if (b.t < 700) { bc.save(); bc.globalAlpha = 1 - ease(b.t / 700); bc.filter = 'grayscale(1) brightness(.55)'; G.paint(bc, b.id, x, y, u, f, { ...G.REST, tilt: 10 * ease(b.t / 600) }); bc.restore(); }
-    if (!k) return; bc.save(); bc.beginPath(); bc.rect(x - 60, y - 120, 120, 122); bc.clip(); bc.translate(x, y + (1 - k) * 74 * s); bc.scale(s, s); const g = bc.createLinearGradient(-24, 0, 26, 0); g.addColorStop(0, '#a9adb0'); g.addColorStop(.55, '#85898d'); g.addColorStop(1, '#5a5e63');
-    bc.fillStyle = '#4b4f54'; stone(3, 0); bc.fillStyle = g; stone(0, 0); bc.fillStyle = 'rgba(255,255,255,.28)'; bc.fillRect(-21, -36, 2, 36); bc.fillStyle = '#33373b'; bc.font = '800 14px Gabarito,system-ui,sans-serif'; bc.textAlign = 'center'; bc.fillText('RIP', 0, -36); bc.fillRect(-11, -30, 22, 1.5); bc.fillRect(-8, -24, 16, 1.5); bc.fillRect(-10, -18, 20, 1.5); bc.fillStyle = '#4c6b2c'; for (let i = -5; i < 6; i++) { bc.beginPath(); bc.moveTo(i * 5 - 2, 1); bc.lineTo(i * 5 + (i % 3) * 2, -6 - (i * i) % 5); bc.lineTo(i * 5 + 2, 1); bc.fill(); } bc.restore();
-  }
-  function stone(x, y) { bc.beginPath(); bc.moveTo(x - 23, y + 1); bc.lineTo(x - 23, y - 40); bc.arc(x, y - 40, 23, Math.PI, 0); bc.lineTo(x + 23, y + 1); bc.fill(); }
   const add = o => { if (bits.length < 420) bits.push(o); };
   function burst(b) { const x = b.from.x, y = b.from.y - b.w[2] * 150; add({ k: 'ring', x, y, t: 0, ms: 700 }); add({ k: 'glow', x, y, t: 0, ms: 520 }); if (!still.matches) for (let i = 0; i < 34; i++) { const a = Math.random() * 6.283, v = .1 + Math.random() * .34; add({ k: 'star', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - .12, t: 0, ms: 700 + Math.random() * 700, r: 4 + Math.random() * 7, c: G.pick(['#ffd84a', '#fff3b8', '#ffb52e', '#ffffff']) }); } }
-  function smoke(b) { const x = b.w[0], y = b.w[1] - b.w[2] * 120; if (!still.matches) for (let i = 0; i < 26; i++) add({ k: 'puff', x: x + (Math.random() - .5) * 40, y: y + (Math.random() - .5) * 40, vx: (Math.random() - .5) * .07, vy: -.02 - Math.random() * .05, t: -Math.random() * 200, ms: 900 + Math.random() * 700, r: 12 + Math.random() * 24, c: '40,38,46', o: .5 }); }
   function sparks(now) {
     const dt = sparks.dt || 16; bits = bits.filter(p => (p.t += dt) < p.ms);
     for (const p of bits) { if (p.t < 0) continue; const k = p.t / p.ms; p.x += (p.vx || 0) * dt; p.y += (p.vy || 0) * dt;
@@ -231,8 +223,7 @@ const BigYear = G => {
     const e = $('yPb'); $('yBest').textContent = n || '–'; $('yOf').textContent = `of ${total}`; e.style.setProperty('--b', (n / total).toFixed(3)); e.classList.toggle('all', n >= total); if (fresh && $('yPbName').textContent !== 'New best!') e.animate?.([{ transform: 'scale(1.18)' }, { transform: 'none' }], 500); $('yPbName').textContent = fresh ? 'New best!' : 'Personal best';
   }
   function hud() {
-    const v = Y || { named: 0, lost: 0, wrong: 0, n: 0, total: 1, best: 0 }; $('yNamed').textContent = v.named; $('yWrong').textContent = v.wrong; best(Math.max(v.best, v.named), Y?.total || G.inTier(1).length, !!Y && v.named > v.best && v.best > 0); $('yLeft').textContent = Y ? v.total - v.n + (Y.coming && !Y.coming.ghost ? 1 : 0) : '–';
-    $('yGraves').innerHTML = [...Array(GRAVES).keys()].map(i => `<i class="${i < v.lost ? 'on' : ''}"></i>`).join(''); $('yGraves').setAttribute('aria-label', `${v.lost} of ${GRAVES} gravestones`);
+    const v = Y || { named: 0, lost: 0, wrong: 0, n: 0, total: 1, best: 0 }; $('yNamed').textContent = v.named; $('yWrong').textContent = v.wrong; $('yGone').textContent = v.lost; best(Math.max(v.best, v.named), Y?.total || G.inTier(1).length, !!Y && v.named > v.best && v.best > 0); $('yLeft').textContent = Y ? v.total - v.n + (Y.coming && !Y.coming.ghost ? 1 : 0) : '–';
   }
   function size() { const W = innerWidth, H = innerHeight, k = Math.max(H / 1080, W / 1920); fit = { w: 1920 * k, h: 1080 * k, pans: 1920 * k > W + 1 }; const st = $('yStage').style; st.width = fit.w + 'px'; st.height = fit.h + 'px'; st.marginTop = Math.min(0, (H - fit.h) * .6) + 'px'; $('yWorld').style.overflowX = fit.pans ? 'auto' : 'hidden'; fit.top = Math.min(0, (H - fit.h) * .6); }
   function follow(b) { if (!fit.pans || spy) return; const x = b.w[0] / 1920 * fit.w - innerWidth / 2; $('yWorld').scrollTo({ left: x, behavior: still.matches ? 'auto' : 'smooth' }); }
