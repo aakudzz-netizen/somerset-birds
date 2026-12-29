@@ -82,14 +82,17 @@ function claudeNet(db, uid, may) { // saving on claude.ai
     async rank(at, r, key) { mine[at.player] = r; await db.doc('board/' + uid).set({ games: copy(mine) }); myKeys[key] = r; await db.doc('data/users/' + uid + '/keys').set({ games: copy(myKeys) }); },
     async rows() { return (await db.collection('board').get()).docs.flatMap(d => Object.entries(d.data().games || {})); } };
 }
+const SV = { '.sv': 'timestamp' }; // Firebase puts its own time here
 function webNet(url) { // saving on the public website: a Firebase database, guarded by online/database.rules.json
-  const ask = async (path, method, body) => { const r = await fetch(url.replace(/\/+$/, '') + '/' + path, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000) }); if (!r.ok) throw Error('refused ' + r.status); return r.status === 204 ? null : r.json(); };
+  const ask = async (path, method, body, keepalive) => { const r = await fetch(url.replace(/\/+$/, '') + '/' + path, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(8000), ...(keepalive && { keepalive }) }); if (!r.ok) throw Error('refused ' + r.status); return r.status === 204 ? null : r.json(); };
   return { may: null, web: true,
     get: at => ask(`saves/${at.save}.json`), put: (at, d) => ask(`saves/${at.save}.json?print=silent`, 'PUT', d),
-    async rank(at, r) { // the ticket proves this row is ours; nobody can read it, and each change needs a later time
+    read: path => ask(path + '.json'), now: SV, // duels: see below
+    signed: (at, d, last) => ask('.json?print=silent', 'PATCH', { ...d, [`seals/${at.player}/${at.ticket}`]: SV }, last),
+    async rank(at, r) { // the secret in the path under proofs shows this row is ours; nobody can read it, and each change needs a later time
       const old = mine[at.player] || await ask(`board/${at.player}.json`), t = Math.max(Date.now(), (old?.t || 0) + 1), seeds = Math.min(9999999, r.seeds), x = { ...r, name: rude(r.name) ? 'Player' : r.name, seeds, t, score: r.birds * 1e7 + seeds };
-      const send = v => ask('.json?print=silent', 'PATCH', { [`board/${at.player}`]: v, [`tickets/${at.player}`]: { k: at.ticket, t } });
-      const { land, roof, ...less } = x, { bird, ...least } = less; try { await send(x); } catch { try { await send(less); } catch (e) { if (!bird) throw e; await send(least); } } // the database may still have rules from before visits, or before the latest bird was shown
+      const send = (v, proof) => ask('.json?print=silent', 'PATCH', { [`board/${at.player}`]: v, [`tickets/${at.player}`]: { k: at.ticket, t }, ...(proof && { [`proofs/${at.player}/${at.ticket}`]: t }) });
+      const { land, roof, ...less } = x, { bird, ...least } = less; try { await send(x, true); } catch { try { await send(x); } catch { try { await send(less); } catch (e) { if (!bird) throw e; await send(least); } } } // the database may still have rules from before proofs, visits, or the latest bird
       mine[at.player] = { ...r, t };
     },
     rows: async () => Object.entries(await ask('board.json?orderBy="score"&limitToLast=100') || {}) };
@@ -232,7 +235,7 @@ function pan(id, smooth) { const at = guestOf(S) === id ? TRAY : BIRDS[id].at, x
 const SEED = '<svg class="sd" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 1C19 9 21 16 18 22 15 28 7 28 4 22 1 16 3 9 11 1Z" fill="#26231f" stroke="#f3ead6" stroke-width="1.2"/><path d="M11 3C12 11 12 19 11 26M7 9C5 15 6 20 7 24M15 9C17 15 16 20 15 24" fill="none" stroke="#f3ead6" stroke-width="1.8"/></svg>';
 const seedsText = n => n === 1 ? '1 seed' : `${n.toLocaleString('en-GB')} seeds`;
 let shown = S.seeds;
-function counters(n) { $('seeds').textContent = n.toLocaleString('en-GB'); $('seeds2').textContent = $('guessBank').textContent = seedsText(n); }
+function counters(n) { $('seeds').textContent = n.toLocaleString('en-GB'); $('seeds2').textContent = $('guessBank').textContent = $('duelBank').textContent = seedsText(n); }
 function hud() {
   counters(shown); const n = owned().length;
   $('count').textContent = `${n} of ${ORDER.length} birds`;
@@ -366,10 +369,10 @@ function ask(id, mode, kind) {
   const d = BIRDS[id];
   cur = { id, mode, kind, wrong: 0, given: new Set(), fact: false, lock: false, text: '', live: B(id).alive && mode === 'learn', flip: mode === 'quiz' && Math.random() < .5 };
   $('q').hidden = false; $('done').hidden = true; $('msg').textContent = ''; $('hintText').hidden = true; $('hintText').textContent = '';
-  $('where').textContent = mode === 'quiz' ? `Lives: ${quiz.lives}` : ''; if (mode !== 'quiz') worth(); record();
+  $('where').textContent = mode === 'quiz' ? `Lives: ${quiz.lives}` : ''; if (mode === 'learn') worth(); record();
   $('ask1').textContent = kind === 'type' ? 'What’s this bird called?' : 'Which bird is this?';
-  $('hint').hidden = mode === 'quiz'; $('hint').disabled = false; $('hint').innerHTML = `${times() > 1 ? 'Hint, ends your streak' : 'Hint'} <span class="key" aria-hidden="true">H</span>`;
-  $('opts').hidden = kind === 'type'; $('type').hidden = $('check').hidden = kind !== 'type'; $('skip').hidden = kind !== 'type' || mode === 'quiz';
+  $('hint').hidden = mode !== 'learn'; $('hint').disabled = false; $('hint').innerHTML = `${times() > 1 ? 'Hint, ends your streak' : 'Hint'} <span class="key" aria-hidden="true">H</span>`;
+  $('opts').hidden = kind === 'type'; $('type').hidden = $('check').hidden = kind !== 'type'; $('skip').hidden = kind !== 'type' || mode !== 'learn';
   $('scope').classList.remove('nine');
   if (kind === 'pick') choices([d.name, ...shuffle([...d.like]).slice(0, 3)]);
   else { $('guess').value = ''; slots(); }
@@ -423,7 +426,7 @@ function note(id, m, seeds = 0) {
   record(true);
 }
 function record(fresh) {
-  const b = B(cur.id), log = b.log || ''; $('hist').hidden = cur.mode === 'quiz';
+  const b = B(cur.id), log = b.log || ''; $('hist').hidden = cur.mode !== 'learn';
   $('marks').innerHTML = [...Array(10).keys()].map(i => log[i] ? `<i class="${log[i]}${fresh && i === log.length - 1 ? ' new' : ''}">${MARK[log[i]][0]}</i>` : '<i></i>').join('');
   $('marks').setAttribute('aria-label', log ? 'Last answers, oldest first: ' + [...log].map(m => MARK[m][1]).join(', ') : 'No answers yet');
   $('tally').textContent = b.tries ? `${b.hits || 0} of ${b.tries} right` : log ? 'Not answered yet' : b.seen ? 'No history yet' : 'New bird';
@@ -448,7 +451,7 @@ const TURNS = ['', 'night is falling.', 'it’s starting to rain.', 'a storm is 
 const EASE = ['The sun is out again.', 'The rain has stopped, but it’s still dark.', 'The storm has passed, but it’s still raining.', 'The land is green again, but a storm is blowing.', 'The fire is out, but the land is dry.'];
 async function answer(n, btn) {
   if (busy || cur.lock) return; const { id, mode, kind } = cur, d = BIRDS[id], t = tierOf(id), right = n === d.name;
-  if (mode === 'quiz') return quizAnswer(right, btn);
+  if (mode === 'quiz') return quizAnswer(right, btn); if (mode === 'duel') return duelAnswer(right, n);
   cur.lock = true; const b = S.b[id] = { ...B(id), seen: 1, missed: !right }; S.turn++; plan(id, right, hinted() > 0); const wrote1 = kind === 'type' && !cur.nine; S.open = null; last = id; let news = '', crisis = false; ended = 0;
   if (right) {
     const earn = reward(); S.streak = hinted() ? 0 : (S.streak || 0) + 1; const woke = wrote1 && !b.alive, calm = S.mood > 0;
@@ -465,7 +468,7 @@ async function answer(n, btn) {
   finish(right, news, crisis);
 }
 $('skip').onclick = () => { // names the bird, costs nothing, and brings it back soon like a missed bird
-  if (busy || cur.lock || cur.mode === 'quiz') return; const id = cur.id; cur.lock = true; ended = S.streak || 0; S.streak = 0;
+  if (busy || cur.lock || cur.mode !== 'learn') return; const id = cur.id; cur.lock = true; ended = S.streak || 0; S.streak = 0;
   S.b[id] = { ...B(id), seen: 1, missed: true }; S.turn++; plan(id, false); note(id, 's'); S.open = null; last = id; save();
   finish(false, 'You skipped it, so no seeds were lost. You’ll see it again soon.', false);
 };
@@ -499,7 +502,7 @@ async function turn(tier) {
 }
 $('next').onclick = () => turn(S.use); $('back').onclick = () => home();
 function home() { Sound.hush(); runId++; busy = false; const id = cur?.id; cur = null; quiz = null; guest = null; $('scope').hidden = true; $('dock').hidden = false; dirty = true; hud(); welcome(); weather(); if (id) pan(id, true); prizeSoon(); if (S.over) setTimeout(gameOver, still.matches ? 600 : 3200); }
-$('leave').onclick = home;
+$('leave').onclick = () => cur?.mode === 'duel' ? leaveDuel() : home();
 
 /* ---------- prizes: a crowd favourite or an eagle brings seeds when it moves in ----------
    Each bird pays once in a game, so selling it and buying it back wins nothing. The prize waits in S.prize until the
@@ -546,7 +549,7 @@ function change(n, from, bad, said) { // said is 'right' or 'wrong' after an ans
 }
 let countRun = 0;
 function scatter(n, rect) {
-  const box = !$('guesses').hidden ? $('guessBank') : $('scope').hidden ? $('chip') : $('seeds2'), run = ++countRun, start = shown, gain = n > 0, slow = still.matches;
+  const box = !$('duel').hidden ? $('duelBank') : !$('guesses').hidden ? $('guessBank') : $('scope').hidden ? $('chip') : $('seeds2'), run = ++countRun, start = shown, gain = n > 0, slow = still.matches;
   const at = box.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2, count = Math.min(16, 4 + Math.ceil(Math.abs(n) / 3));
   const tag = document.createElement('span'); tag.className = 'delta ' + (gain ? 'up' : 'down'); tag.textContent = (gain ? '+' : '−') + Math.abs(n); $('bits').append(tag);
   tag.style.left = Math.min(innerWidth - 60, Math.max(60, cx)) + 'px'; tag.style.top = at.bottom + 14 + 'px';
@@ -732,6 +735,120 @@ $('betSure').onclick = () => {
 };
 function leaveGuess() { Sound.hush(); seen.disconnect(); guess = null; $('guessList').replaceChildren(); sheet('', false); dirty = true; hud(); welcome(); }
 $('guessLeave').onclick = leaveGuess; $('betAgain').onclick = () => { leaveGuess(); betCard(bettor); };
+
+/* ---------- duels: two players on the public website, one bird, first to write its name ----------
+   here/<player>      who is playing now, refreshed every 25 seconds; asks/<player>  a challenge waiting for that player
+   duels/<id>         { a, b, an, bn, t, go, bird, ready: { a, b }, ans: { a: { r, t }, b } }. a asked, b accepted at go and picked the bird.
+   Each player says ready once the picture has loaded, and the bird shows 3 seconds after the later one. ans.r is y right, n wrong or out of time, x left.
+   Every time is Firebase's own, and its rules (online/database.rules.json) take only one right answer, the first, so slow clocks don't matter.
+   The stake is paid at ready and waits in S.duel = { id, side, name }, so closing the page neither dodges nor loses track of a duel. */
+const STAKE = 100, SHARED = 5, TIME = 40000, LEAD = 3000, ASKED = 30000; // SHARED: birds both must have. TIME: to answer
+let duel = null, dare = null, here = {}, skew = null, met = 0, beating = false, told = '', lastDuel = null; // duel: the one on screen. dare: a challenge to this player. skew: Firebase's clock minus this one
+const DUELS = 'somerset-birds-duels'; let willing = read(DUELS, true) !== false; // set in the menu
+const clock = () => Date.now() + (skew || 0), safeName = n => { const t = tidy(n) || 'Player'; return rude(t) ? 'Player' : t; };
+const common = b => ORDER.filter(i => B(i).own && b?.[i]?.own), code = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+const able = () => net?.web && S.key && synced === S.key && $('start').hidden && !S.over;
+function verdict(d, side, now) { // win, loss, draw or off (called off, nobody pays), or null while it is still open
+  const r = d.ready || {}, me = d.ans?.[side]?.r, it = d.ans?.[side === 'a' ? 'b' : 'a']?.r; if (d.no) return 'off';
+  if (!d.go) return now > d.t + 35000 ? 'off' : null; if (!r.a || !r.b) return now > d.go + 22000 ? 'off' : null;
+  if (me === 'y' || it === 'x') return 'win'; if (it === 'y' || me === 'x') return 'loss'; if (me && it) return 'draw';
+  return now < Math.max(r.a, r.b) + 49000 ? null : !me && !it ? 'draw' : me ? 'win' : 'loss'; // someone who never answered has left
+}
+async function beat() { // every few seconds: say we are here, and look for a challenge
+  if (beating || !willing || document.hidden || !able()) return; beating = true;
+  try {
+    const at = await place(S.key), key = S.key;
+    if (Date.now() - met > 25000) {
+      met = Date.now(); const t0 = Date.now(); await net.signed(at, { [`here/${at.player}`]: { name: safeName(S.name), t: net.now, ...(duel && { busy: true }) } }); const t1 = Date.now(), t = await net.read(`here/${at.player}/t`);
+      if (t) skew = t - (t0 + t1) / 2; if (!$('board').hidden) await present();
+    }
+    if (skew !== null && S.key === key) {
+      if (S.duel && duel?.id !== S.duel.id) await catchUp();
+      if (!duel) { const a = await net.read(`asks/${at.player}`); if (!duel && S.key === key) heard(a, at); }
+    }
+  } catch {} beating = false;
+}
+setInterval(beat, 3000); document.addEventListener('visibilitychange', beat);
+async function present() { // who is playing now: their rows on the leaderboard get a Duel button
+  const L = await net.read(`here`).catch(() => ({})) || {}; here = Object.fromEntries(Object.entries(L).filter(([, h]) => h.t > clock() - 60000)); for (const b of $('ranks').querySelectorAll('.fight')) b.hidden = !here[b.dataset.id] || !willing || skew === null;
+}
+function heard(a, at) { // a challenge, or none
+  const fine = a && typeof a.id === 'string' && /^[0-9a-f]{20}$/.test(a.id) && a.t > clock() - ASKED; if (!fine) { if (dare) dareOff(); return; } if (dare?.id === a.id || told === a.id) return;
+  told = a.id; const no = S.seeds < STAKE ? 'poor' : quiz || $('over').hidden === false ? 'busy' : ''; if (no) return refuse(a, no, at);
+  dare = { ...a, name: safeName(a.name), at }; $('dareText').textContent = `${dare.name} challenges you to a duel for ${STAKE} seeds`; $('dare').hidden = false; Sound.seeds(5); const c = dare;
+  const tick = () => { if (dare !== c) return; const s = Math.ceil((c.t + ASKED - clock()) / 1000); if (s <= 0) return dareOff(); $('dareLeft').textContent = `${s} seconds to answer`; setTimeout(tick, 500); }; tick();
+}
+function dareOff() { dare = null; $('dare').hidden = true; }
+const refuse = (a, why, at) => net.signed(at, { [`duels/${a.id}/no`]: why, [`asks/${at.player}`]: null }).catch(() => {});
+$('dareNo').onclick = () => { const c = dare; dareOff(); if (c) refuse(c, 'no', c.at); };
+$('dareYes').onclick = async () => { const c = dare; if (!c) return; dareOff(); for (let i = 0; busy && i < 40; i++) await wait(100); accept(c); };
+const rival = async id => { const r = await net.read(`board/${id}`); return r && { id, name: safeName(r.name), seeds: r.seeds | 0, land: unland(r.land, r.roof) }; };
+function clearView() { if (visit) visitTo(null); if (guess) leaveGuess(); if (cur || !$('scope').hidden) home(); }
+async function accept(c) {
+  if (duel || !able()) return; clearView(); const u = duel = { id: c.id, side: 'b', at: c.at, foe: { id: c.from, name: c.name } }; met = 0; duelSheet(`You and ${c.name}`, 'Picking a bird you both have…');
+  try {
+    const r = await rival(c.from), L = common(r?.land?.b); if (duel !== u) return; if (!r || r.seeds < STAKE || L.length < SHARED || S.seeds < STAKE) { await refuse(c, 'birds', c.at); return calledOff(u, r?.seeds < STAKE ? `${c.name} doesn’t have ${STAKE} seeds any more.` : `You and ${c.name} need ${SHARED} birds in common.`); }
+    await net.signed(c.at, { [`duels/${c.id}/go`]: net.now, [`duels/${c.id}/bird`]: pick(L.filter(i => i !== lastDuel).length ? L.filter(i => i !== lastDuel) : L), [`asks/${c.at.player}`]: null });
+  } catch { await look(u); if (!u.d?.go) return calledOff(u, `The challenge from ${c.name} is no longer open.`); }
+  round(u);
+}
+async function challenge(r, again) { // returns why not, or nothing
+  if (duel) return ''; if (dare?.from === r.id) { $('dareYes').click(); return ''; }
+  const L = common(r.land?.b); if (S.seeds < STAKE) return `You need ${STAKE} seeds to duel.`; if (r.seeds < STAKE) return `${r.name} doesn’t have ${STAKE} seeds.`; if (L.length < SHARED) return `You and ${r.name} need ${SHARED} birds in common for a duel. You have ${L.length}.`; if (here[r.id]?.busy && !again) return `${r.name} is in a duel now. Try again in a minute.`;
+  const at = await place(S.key), id = code(), u = duel = { id, side: 'a', at, foe: { id: r.id, name: r.name } }; clearView(); met = 0; duelSheet(`Challenging ${r.name}`, 'Sending your challenge…', 'Cancel');
+  const name = safeName(S.name); try { await net.signed(at, { [`duels/${id}`]: { a: at.player, b: r.id, an: name, bn: r.name, t: net.now }, [`asks/${r.id}`]: { id, from: at.player, name, t: net.now } }); } catch { calledOff(u, `${r.name} can’t be challenged right now. Someone else may have just asked. Try again in a minute.`); return ''; }
+  round(u); return '';
+}
+const look = async u => { try { const d = await net.read(`duels/${u.id}`); if (d) u.d = d; return true; } catch { return false; } };
+const WHY = { no: n => `${n} said no this time.`, poor: n => `${n} doesn’t have ${STAKE} seeds.`, busy: n => `${n} is busy.`, birds: n => `You and ${n} need ${SHARED} birds in common.` };
+async function round(u) { // from the challenge to the end of the round, for both players
+  const N = u.foe.name, on = () => duel === u, sent = Date.now(), both = () => u.d.ready?.a && u.d.ready?.b;
+  for (let i = 0; on() && !u.d?.go; i++) { // 1. waiting for a yes
+    await look(u); if (!on()) return; if (u.d?.no) return calledOff(u, WHY[u.d.no]?.(N) || `${N} can’t duel right now.`); if (u.d?.go) break;
+    const s = Math.ceil((sent + ASKED - Date.now()) / 1000); if (s <= 0) { await cancelAsk(u, 'late'); if (!u.d?.go) return calledOff(u, `${N} didn’t answer.`); break; }
+    $('duelText').textContent = `Waiting for ${N} to accept. ${s} seconds left.`;
+    if (i % 3 === 2 && u.at.player < u.foe.id) { const a = await net.read(`asks/${u.at.player}`).catch(() => null); if (on() && a?.from === u.foe.id && a.t > clock() - ASKED) { await cancelAsk(u, 'swap'); if (!u.d?.go) { duel = null; told = a.id; return accept({ ...a, name: N, at: u.at }); } } } // both asked at once: one of the two gives way
+    await wait(600);
+  }
+  if (!on()) return; const bird = u.d.bird; u.bird = bird; $('duelOut').hidden = true; duelSheet(`You and ${N}`, 'Getting the bird ready…'); // 2. the picture
+  if (!BIRDS[bird] || !B(bird).own || S.seeds < STAKE) return calledOff(u, 'You don’t have that bird any more.'); lastDuel = bird;
+  try { await need(bird); await load(art[bird].bg); } catch { return calledOff(u, 'The picture didn’t load. Check your connection.'); } if (!on()) return;
+  S.duel = { id: u.id, side: u.side, name: N }; change(-STAKE, $('duelBank'));
+  for (;;) { if (!u.d.ready?.[u.side]) await net.signed(u.at, { [`duels/${u.id}/ready/${u.side}`]: net.now }).catch(() => {}); await look(u); if (!on()) return; if (both()) break; if (verdict(u.d, u.side, clock()) === 'off') return over(u, 'off'); $('duelText').textContent = `Waiting for ${N}’s picture to load…`; await wait(400); }
+  const start = Math.max(u.d.ready.a, u.d.ready.b) + LEAD; $('duelText').textContent = 'First to write its name wins.'; // 3. countdown
+  for (let n; on() && (n = Math.ceil((start - clock()) / 1000)) > 0;) { $('duelBig').textContent = Math.min(3, n); await wait(60); } if (!on()) return;
+  const out = verdict(u.d, u.side, clock()); if (out) return over(u, out); sheet('', false); ask(bird, 'duel', 'type'); $('msg').textContent = ''; reveal(bird, false).then(() => { if (cur?.mode === 'duel' && !cur.lock) { Sound.bird(bird); if (matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true }); } });
+  for (let i = 0; on(); i++) { // 4. the question
+    const left = Math.max(0, Math.ceil((start + TIME - clock()) / 1000)); $('where').textContent = `You and ${N}, ${left} seconds left`;
+    if (!left && !u.said) { u.said = 'n'; cur.lock = true; $('msg').textContent = 'Out of time.'; reply(u, 'n'); }
+    if (i % 4 === 0) { const ok = await look(u); if (!on()) return; const v = verdict(u.d, u.side, clock()); if (v) return over(u, v); if (!u.said) $('msg').textContent = !ok ? 'Your connection has dropped. Trying again…' : u.d.ans && !u.told ? (u.told = `${N} got it wrong. You can still win.`) : /connection/.test($('msg').textContent) ? '' : $('msg').textContent; }
+    await wait(120);
+  }
+}
+async function cancelAsk(u, why) { try { await net.signed(u.at, { [`duels/${u.id}/no`]: why, [`asks/${u.foe.id}`]: null }); } catch { try { await net.signed(u.at, { [`duels/${u.id}/no`]: why }); } catch {} } await look(u); }
+async function reply(u, r) { for (let i = 0; i < 4 && duel === u; i++) { try { await net.signed(u.at, { [`duels/${u.id}/ans/${u.side}`]: { r, t: net.now } }); return; } catch (e) { if (/refused/.test(e.message)) return; await wait(500); } } } // refused: the other player was first
+function duelAnswer(right, n) { const u = duel; if (!u || u.said) return; u.said = right ? 'y' : 'n'; cur.lock = true; $('msg').textContent = right ? 'That’s right. Checking who was first…' : `That’s not it, so you’re out of this round. ${u.foe.name} can still answer.`; reply(u, u.said); }
+async function leaveDuel() { // Back during the question
+  const u = duel; if (!u) return home(); if (!u.said && !u.sure) { u.sure = true; $('msg').textContent = `Leaving loses the duel and your ${STAKE} seeds. Press Back again to leave.`; return; }
+  if (!u.said) { u.said = 'x'; reply(u, 'x'); await look(u); return; } duel = null; home(); // already answered: the result comes by itself
+}
+addEventListener('pagehide', () => { const u = duel; if (u?.d?.ready?.a && u.d.ready.b && !u.said) net.signed(u.at, { [`duels/${u.id}/ans/${u.side}`]: { r: 'x', t: net.now } }, true).catch(() => {}); });
+const BACK = { win: STAKE * 2, draw: STAKE, off: STAKE, loss: 0 };
+function settle(id, out, from) { if (S.duel?.id !== id) return; S.duel = null; if (BACK[out]) change(BACK[out], from); else save(); }
+function over(u, out) { // the round has ended
+  const N = u.foe.name, d = BIRDS[u.bird], me = u.d.ans?.[u.side]?.r, it = u.d.ans?.[u.side === 'a' ? 'b' : 'a']?.r; if (out === 'off') return calledOff(u, `${N} wasn’t ready in time. You have your ${STAKE} seeds back.`); duel = null; met = 0; if (cur) home();
+  duelSheet(out === 'win' ? `You beat ${N}!` : out === 'loss' ? `${N} won` : 'Nobody won', out === 'win' ? `${me === 'y' ? '' : `${N} left. `}You win ${N}’s ${STAKE} seeds.` : out === 'loss' ? `${me === 'x' ? 'You left. ' : me === 'n' ? '' : `${N} was first. `}You lost ${STAKE} seeds.` : `You both have your ${STAKE} seeds back.`, 'Back to the landscape');
+  $('duelAgain').hidden = false; $('duelAgain').onclick = async () => { $('duelAgain').disabled = true; let m = ''; try { const r = await rival(u.foe.id); await present(); m = r ? await challenge(r, true) : `${N} can’t be found.`; } catch { m = 'The leaderboard can’t be reached. Try again.'; } $('duelAgain').disabled = false; if (m) $('duelText').textContent = m; };
+  $('duelBird').hidden = false; $('duelBird').dataset.id = u.bird; $('duelBird').querySelector('b').textContent = cap(d.name); spy($('duelBird')); $('duelFact').textContent = d.more; settle(u.id, out, $('duelBank')); beat(); if (out === 'loss') Sound.seeds(-STAKE, true); $('duelAgain').focus({ preventScroll: true });
+}
+function calledOff(u, why) { if (duel !== u) return; duel = null; met = 0; duelSheet('No duel this time', why, 'Back to the landscape'); settle(u.id, 'off', $('duelBank')); }
+function duelSheet(title, words, out) { if ($('duel').hidden) sheet('duel'); $('duelTitle').textContent = title; $('duelText').textContent = words; $('duelBig').textContent = $('duelFact').textContent = ''; $('duelBird').hidden = $('duelAgain').hidden = true; $('duelOut').hidden = !out; $('duelOut').textContent = out || ''; $('duelBank').textContent = seedsText(S.seeds); if (out) $('duelOut').focus({ preventScroll: true }); }
+$('duelOut').onclick = async () => { const u = duel; if (!u) { sheet('', false); hud(); return welcome(); } $('duelOut').hidden = true; await cancelAsk(u, 'late'); if (!u.d?.go) { if (duel === u) duel = null; sheet('', false); welcome(); } };
+async function catchUp() { // a duel this page was closed on
+  const { id, side, name } = S.duel, d = await net.read(`duels/${id}`), out = d ? verdict(d, side, clock()) : 'off'; if (!out || S.duel?.id !== id) return; settle(id, out, $('chip'));
+  const p = document.createElement('p'); p.textContent = safeName(name); say(`<b>Your duel with ${p.innerHTML} is over.</b> ${out === 'win' ? `You won ${STAKE} seeds.` : out === 'loss' ? `You lost ${STAKE} seeds.` : `Nobody won, so you have your ${STAKE} seeds back.`}`);
+}
+{ const b = $('duelSet'), show = () => { b.setAttribute('aria-pressed', willing); b.textContent = `Duels: ${willing ? 'on' : 'off'}`; }; b.onclick = () => { willing = !willing; write(DUELS, willing); met = 0; if (!willing) { const c = dare; if (c) { dareOff(); refuse(c, 'busy', c.at); } } show(); beat(); }; show(); }
 
 /* ---------- the store: things that stand in the landscape ----------
    S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder,
@@ -982,7 +1099,7 @@ $('again').onclick = restart;
 addEventListener('keydown', e => {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const open = document.querySelector('.sheet:not([hidden])'), k = e.key.toLowerCase();
   if (visit && !open) { if (k === 'escape') $('vBack').click(); return; }
-  if (k === 'escape') { if (open) { if (open.id === 'guesses') leaveGuess(); else if (open.id !== 'over' && open.id !== 'start') sheet('', false); } else if (!$('scope').hidden) home(); else if (!$('dock').hidden) menu(false); return; }
+  if (k === 'escape') { if (open) { if (open.id === 'guesses') leaveGuess(); else if (open.id === 'duel') { if (!$('duelOut').hidden) $('duelOut').click(); } else if (open.id !== 'over' && open.id !== 'start') sheet('', false); } else if (!$('scope').hidden) $('leave').click(); else if (!$('dock').hidden) menu(false); return; }
   if (open) return;
   if ($('scope').hidden) { if (/^[1-5]$/.test(k) && !$('dock').hidden) $('tray').children[k - 1]?.querySelector('.pair').click(); return; }
   const by = { arrowright: 1, arrowleft: -1 }[k]; if (by && !($('real').hidden && $('real2').hidden)) { e.preventDefault(); turnPhoto(by); return; }
@@ -1032,6 +1149,7 @@ function title() {
   $('begin').textContent = early ? 'Keep my progress' : 'Start a new game'; $('begin').className = any ? 'plain' : 'go'; $('name').value = typed; box('hello'); if (!any && matchMedia('(hover:hover)').matches) $('name').focus({ preventScroll: true });
 }
 function words() { // say only what is true for this visitor
+  $('duelSet').hidden = !net?.web;
   $('boardNote').textContent = canSave ? 'Your name, birds and seeds show on the leaderboard for others to see. A nickname is best.' : 'Your progress is saved in this browser.';
   $('keyNote').textContent = canSave ? 'Your progress is saved under this key. Write it down: you’ll need it to load your game somewhere else. Anyone with the key can play your game. It’s always in the menu.' : 'Your progress is saved in this browser only, so come back to this browser to carry on. Clearing its data deletes your game. If several people play here, each key loads its own game.';
 }
@@ -1075,8 +1193,9 @@ $('openBoard').onclick = async () => {
   const me = S.key ? shared ? (await place(S.key)).player : S.key : ''; if (!shared) for (const [k, s] of Object.entries(read(GAMES, {}))) if (ok(s)) add(k, row(s)); if (S.key) add(me, row(S), true);
   const L = Object.values(all).sort((a, b) => b.birds - a.birds || b.seeds - a.seeds || a.t - b.t), pos = L.findIndex(r => r.me), show = L.slice(0, 100); if (pos >= 100) show.push(L[pos]);
   $('ranks').replaceChildren(...show.map(r => { const tr = document.createElement('tr'), td = (t, c) => { const e = document.createElement('td'); e.textContent = t; if (c) e.className = c; tr.append(e); return e; }; if (r.me) tr.className = 'me';
-    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = `<div class="slot">${stack(r.tier, r.land?.sets)}</div><div class="id"></div>`; s.textContent = r.name + (r.me ? ' (you)' : ''); w.lastChild.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.lastChild.append(b); } latest(td('', 'l'), r.bird); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
-  $('boardMsg').textContent = !L.length ? 'Nobody has played yet.' : shared ? 'Ranked by birds in the landscape, then by seeds.' + (canSave === false ? ' Only you can see your own row, because your progress is saved in this browser.' : '') : 'Ranked by birds in the landscape, then by seeds. This shows only the games on this device.';
+    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = `<div class="slot">${stack(r.tier, r.land?.sets)}</div><div class="id"></div>`; s.textContent = r.name + (r.me ? ' (you)' : ''); w.lastChild.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.lastChild.append(b); } if (net?.web && shared && !r.me && r.land) { const b = document.createElement('button'); b.className = 'see fight'; b.hidden = true; b.dataset.id = r.id; b.textContent = 'Duel'; b.setAttribute('aria-label', `Duel ${r.name} for ${STAKE} seeds`); b.onclick = async () => { b.disabled = true; const m = await challenge(r).catch(() => 'That didn’t work. Try again.'); b.disabled = false; if (m) { $('boardMsg').textContent = m; $('board').scrollTop = 0; } }; w.lastChild.append(b); } latest(td('', 'l'), r.bird); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
+  if (net?.web && shared && skew !== null) present();
+  $('boardMsg').textContent = !L.length ? 'Nobody has played yet.' : shared ? 'Ranked by birds in the landscape, then by seeds.' + (net?.web && willing ? ' Players who are here now have a Duel button.' : '') + (canSave === false ? ' Only you can see your own row, because your progress is saved in this browser.' : '') : 'Ranked by birds in the landscape, then by seeds. This shows only the games on this device.';
 };
 $('medals').innerHTML = BADGES.map((n, i) => `<li>${badge(i + 1)}<span><b>${n}</b><small>Tier ${i + 1}: ${TIERS[i].name}</small></span></li>`).join('') + `<li class="sub"><b>Radioactive badges</b><small>Collect every bird in a tier to win its badge. It stays for good.</small></li>` + RAD.map((r, i) => `<li>${radbadge(i + 1)}<span><b>${r.name}</b><small>All ${SIZE[i]} birds in tier ${i + 1}</small></span></li>`).join('');
 $('openCredits').onclick = () => {
