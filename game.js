@@ -24,6 +24,8 @@ let S = fresh(), last = null, saving = false, again = false;
 try { const s = JSON.parse(localStorage.getItem(KEY)); S = ok(s) ? s : upgrade(JSON.parse(localStorage.getItem(OLD))) || S; } catch {}
 const B = id => S.b[id] || { seen: 0, right: 0, own: false, alive: false }, tierOf = id => TIERS[BIRDS[id].tier - 1];
 let visit = null; const view = () => visit || S; // visit = { b, shop } of the player being visited; it is only ever drawn, never saved
+// S.sets[tier] = every bird of that tier has been in the landscape at once. It is for good: selling, restarting and losing don't take it away.
+function award() { let n = 0; for (let k = 1; k < 6; k++) if (!S.sets?.[k] && inTier(k).length && !inTier(k).some(i => !B(i).own)) { S.sets = { ...S.sets, [k]: true }; n = k; } return n; }
 const owned = () => ORDER.filter(i => B(i).own), inTier = n => ORDER.filter(i => BIRDS[i].tier === n);
 // a tier opens once 20 birds from the tier below are in the landscape
 const NEED = 20, SIZE = [45, 50, 50, 50, 50], homed = n => inTier(n).filter(i => B(i).own).length, unlocked = n => n === 1 || homed(n - 1) >= NEED;
@@ -61,12 +63,12 @@ async function push() {
   saving = false; if (again) { again = false; push(); }
 }
 function save() {
-  S.t = Date.now(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
+  award(); S.t = Date.now(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
   clearTimeout(timer); timer = setTimeout(() => { timer = 0; if (synced === S.key) push(); else sync(); }, 900); hud(); dirty = true;
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; push(); } });
 function adopt(s) { // make this the game on screen
-  if (visit) visitTo(null); S = s; last = null; landing = null; diner = watching = settling = leaving = null; $('spot').replaceChildren(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
+  if (visit) visitTo(null); S = s; award(); last = null; landing = null; diner = watching = settling = leaving = sheikh = null; hawk = ''; $('spot').replaceChildren(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
   shown = S.seeds; hud(); weather(true); welcome(); dirty = true;
 }
 async function sync() { // take whichever copy is newer, then keep the online one up to date
@@ -179,12 +181,14 @@ const act = (id, m, delay = 0) => { if (!still.matches) acts[id] = { m, t0: perf
 const fc = $('flock').getContext('2d'); let guest = null, nextAct = 0, lastDraw = 0;
 function drawWorld(now) {
   fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own), pose_ = who ? watcher(now, here) : 0; const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
-  writing(fc, s.roof); if (s.car) stand(fc, 'car');
-  for (const near of [false, true]) { if (near) { if (who) stand(fc, who, pose_); if (s.feeder) stand(fc, 'feeder'); } for (const id of ORDER) {
-    if (BIRDS[id].at[1] > FRONT !== near || diner?.id === id || guest === id || leaving?.id === id) continue; const b = view().b[id] || {}, w = BIRDS[id].at; if (!b.own && guest !== id) continue;
+  const car = parked(s), man = s.sheikh ? stroll(now, here) : null, back = man && man.y < 668; flow(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); // up the hills and in the field he is behind the car
+  const flock = (from, to) => { for (const id of ORDER) {
+    const w = BIRDS[id].at; if (w[1] <= from || w[1] > to || diner?.id === id || guest === id || leaving?.id === id || hawk === id) continue; const b = view().b[id] || {}; if (!b.own) continue;
     const a = landing?.id === id ? landed(now, w) : null; if (a) { paint(fc, id, w[0] + a.x, w[1] + a.y, w[2], w[3], a.p); continue; }
     paint(fc, id, w[0], w[1], w[2], w[3], b.alive ? pose(id, now) : REST);
-  } }
+  } };
+  const seat = () => { if (who) stand(fc, who, pose_); if (s.feeder) stand(fc, 'feeder'); }; let from = -1; // things further down the picture stand nearer to us
+  for (const [y, draw] of [[FRONT, seat], ...(man && !back ? [[man.y, () => drawSheikh(fc, now)]] : [])].sort((a, b) => a[0] - b[0])) { flock(from, y); draw(); from = y; } flock(from, 9999); if (hawk) drawHawk(fc, now);
   if (s.feeder) drawGuest(fc, now, guest); if (diner) drawDiner(fc, now);
 }
 /* A bought bird flies in, then ripples and a name mark the spot for a few seconds */
@@ -208,8 +212,8 @@ function frame(now) {
   if (document.hidden || now - lastDraw < 32) return;
   const open = !$('scope').hidden;
   if (open) { if (cur) drawBird(now); }
-  else if (dirty || landing || living().length || owned().length && (sitter(shopOf(view())) || shopOf(view()).feeder) || visit) {
-    if (now > nextAct && living().length) { const free = living().filter(i => !acts[i] && diner?.id !== i); if (free.length && Object.keys(acts).length < 3) act(pick(free), pick(['look', 'look', 'feed', 'feed', 'flap'])); nextAct = now + 900 + Math.random() * 1900; }
+  else if (dirty || landing || living().length || owned().length && (sitter(shopOf(view())) || shopOf(view()).feeder) || shopOf(view()).sheikh || shopOf(view()).cliff || shopOf(view()).pond || visit) {
+    if (now > nextAct && living().length) { const free = living().filter(i => !acts[i] && diner?.id !== i && hawk !== i); if (free.length && Object.keys(acts).length < 3) act(pick(free), pick(['look', 'look', 'feed', 'feed', 'flap'])); nextAct = now + 900 + Math.random() * 1900; }
     drawWorld(now); dirty = false;
   }
   if (!open) drawWeather(now, Math.min(60, now - lastDraw));
@@ -235,12 +239,12 @@ function hud() {
   $('combo').hidden = times() === 1; $('combo').textContent = times() > 1 ? `${S.streak} in a row: ×${times()}` : '';
   $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
-  $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = badge(rank(S)) + emblem(S.name);
-  const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', s.car && 'car']) if (k) prop(k).catch(() => {});
+  $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = stack(rank(S), S.sets) + emblem(S.name);
+  const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh']) if (k) prop(k).catch(() => {}); hang(); dressAll();
   const guest = guestOf(view()), hit = id => {
     const b = document.createElement('button'), w = guest === id ? [...TRAY, SMALL] : BIRDS[id].at; b.setAttribute('aria-label', cap(BIRDS[id].name));
     b.style.cssText = `left:${w[0] / 19.2}%;top:${w[1] / 10.8}%;width:max(44px,${w[2] * 330 / 19.2}%);aspect-ratio:1.1`;
-    b.onclick = () => { Sound.bird(id); say(`<b>${cap(BIRDS[id].name)}.</b> ${visit ? BIRDS[id].fact + ' ' : ''}${BIRDS[id].more}`); if (view().b[id]?.alive && diner?.id !== id) act(id, pick(['flap', 'feed'])); };
+    b.onclick = () => { Sound.bird(id); say(`<b>${cap(BIRDS[id].name)}.</b> ${visit ? BIRDS[id].fact + ' ' : ''}${BIRDS[id].more}`); if (view().b[id]?.alive && diner?.id !== id && hawk !== id) act(id, pick(['flap', 'feed'])); };
     return b;
   };
   $('hits').replaceChildren(...here.filter(id => id !== guest).map(hit));
@@ -248,18 +252,20 @@ function hud() {
   $('tray').replaceChildren(...TIERS.map((t, i) => {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), can = open && S.seeds >= t.look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
     b.innerHTML = `<img src="scenes/cut${k}.webp" alt=""><b><span class="key" aria-hidden="true">${k}</span>${t.name}</b><span class="had" aria-label="${homed(k)} of ${SIZE[i]} birds in the landscape"><strong>${homed(k)}</strong>/${SIZE[i]}</span><small>${!unlocked(k) ? `Needs ${NEED} in tier ${i}` : !birds ? 'Coming soon' : !t.look ? 'Free to use' : can ? seedsText(t.look) + ' a look' : 'Needs ' + seedsText(t.look)}</small>`;
-    b.onclick = () => turn(k); const a = document.createElement('button'), out = baited(k), full = open && !away(k).length; a.className = 'bait' + (out ? ' out' : ''); a.disabled = out || full || !open || S.seeds < baitCost(k);
-    a.innerHTML = `${bait(k)}<span>${out ? 'Bait is out' : full ? 'All birds are here' : `Bait, ${seedsText(baitCost(k))}`}</span>`; a.title = `${BAIT[i]}: your next look finds a bird that isn’t in your landscape`; a.onclick = () => buyBait(k); slot.append(b, a); return slot;
+    b.onclick = () => turn(k); const a = document.createElement('button'), out = baited(k), full = open && !prey(k).length; a.className = 'bait' + (out ? ' out' : ''); a.disabled = out || full || !open || S.seeds < baitCost(k);
+    a.innerHTML = `${bait(k)}<span>${out ? 'Bait is out' : full ? 'All are alive' : `Bait, ${seedsText(baitCost(k))}`}</span>`; a.title = `${BAIT[i]}: your next look finds a bird ${open && !away(k).length ? 'you haven’t brought to life' : 'that isn’t in your landscape'}`; a.onclick = () => buyBait(k); slot.append(b, a); return slot;
   }));
 }
 // The bait gets better with each tier. The pictures come from art3d/bait.py.
 const BAIT = ['Broken worm', 'Worm', 'Strong worm', 'Bucket of worms', 'Worm ray gun'], bait = k => `<img class="w${k}" src="scenes/bait${k}.webp" alt="">`;
 // Bait makes the next look through that pair find a bird that isn't in the landscape. It works once, then can be bought again.
-const baitCost = tier => 50 * tier, away = tier => inTier(tier).filter(i => !B(i).own), baited = tier => !!S.bait?.[tier] && away(tier).length > 0;
+const baitCost = tier => 50 * tier, away = tier => inTier(tier).filter(i => !B(i).own), baited = tier => !!S.bait?.[tier] && prey(tier).length > 0;
+// what the bait finds: birds that aren't in the landscape, or once they all are, the ones not brought to life yet
+const prey = tier => { const a = away(tier); return a.length ? a : inTier(tier).filter(i => !B(i).alive); };
 function buyBait(k) {
-  if (busy || S.over || !inTier(k).length || !unlocked(k) || baited(k) || !away(k).length || S.seeds < baitCost(k)) return;
-  S.bait = { ...S.bait, [k]: true }; change(-baitCost(k), $('seeds')); const waiting = S.open && BIRDS[S.open]?.tier === k && !B(S.open).own;
-  say(`<b>The bait is out.</b> ${waiting ? 'After the bird you left waiting, the' : 'Your'} next look through the ${TIERS[k - 1].name.toLowerCase()} will find a bird that isn’t in your landscape.`);
+  if (busy || S.over || !inTier(k).length || !unlocked(k) || baited(k) || !prey(k).length || S.seeds < baitCost(k)) return;
+  S.bait = { ...S.bait, [k]: true }; change(-baitCost(k), $('seeds')); const waiting = prey(k).includes(S.open), home = !away(k).length;
+  say(`<b>The bait is out.</b> ${waiting ? 'After the bird you left waiting, the' : 'Your'} next look through the ${TIERS[k - 1].name.toLowerCase()} will find a bird ${home ? 'you haven’t brought to life yet' : 'that isn’t in your landscape'}.`);
   $('tray').children[k - 1].querySelector('.pair').focus({ preventScroll: true });
 }
 const say = html => { $('toast').innerHTML = html; }; // only ever our own text
@@ -288,9 +294,9 @@ function plan(id, right, hinted) { // call once S.turn has moved on to this ques
   b.due = S.turn + b.gap;
 }
 function choose(tier) {
-  const all = inTier(tier), missing = all.filter(i => !B(i).own), bait = missing.length && S.bait?.[tier];
-  if (S.open && BIRDS[S.open]?.tier === tier && !(bait && B(S.open).own)) return S.open; // leaving a question doesn't dodge it, unless bait is out
-  const force = missing.length && (bait || (S.since?.[tier] || 0) >= WITHIN - 1), L = (force ? missing : all).filter((i, _, a) => a.length === 1 || i !== last), now = S.turn + 1, late = i => (now - (B(i).due || 0)) / (B(i).gap || WAIT[level(i)]);
+  const all = inTier(tier), missing = all.filter(i => !B(i).own), bait = baited(tier), food = prey(tier);
+  if (S.open && BIRDS[S.open]?.tier === tier && !(bait && !food.includes(S.open))) return S.open; // leaving a question doesn't dodge it, unless bait is out
+  const force = bait || missing.length && (S.since?.[tier] || 0) >= WITHIN - 1, L = (bait ? food : force ? missing : all).filter((i, _, a) => a.length === 1 || i !== last), now = S.turn + 1, late = i => (now - (B(i).due || 0)) / (B(i).gap || WAIT[level(i)]);
   if (!force && now % SURPRISE === 0) return pick(L);
   const old = L.filter(i => B(i).seen), due = old.filter(i => (B(i).due || 0) <= now).sort((a, b) => (B(b).missed ? 1 : 0) - (B(a).missed ? 1 : 0) || late(b) - late(a));
   if (due.length) return due[0];
@@ -446,9 +452,9 @@ async function answer(n, btn) {
   cur.lock = true; const b = S.b[id] = { ...B(id), seen: 1, missed: !right }; S.turn++; plan(id, right, hinted() > 0); const wrote1 = kind === 'type' && !cur.nine; S.open = null; last = id; let news = '', crisis = false; ended = 0;
   if (right) {
     const earn = reward(); S.streak = hinted() ? 0 : (S.streak || 0) + 1; const woke = wrote1 && !b.alive, calm = S.mood > 0;
-    if (wrote1) b.wrote = wrote(id) + 1; b.right++; S.right++; if (woke) b.alive = true;
+    if (wrote1) b.wrote = wrote(id) + 1; b.right++; S.right++; if (woke) b.alive = true; const spare = S.bait?.[d.tier] && !prey(d.tier).length ? baitCost(d.tier) : 0; if (spare) S.bait = { ...S.bait, [d.tier]: false }; // bait left over when every bird is alive is paid back
     news = calm ? EASE[S.mood - 1] : woke ? 'You brought it to life. Look for it in the landscape.' : cur.nine && !b.alive ? 'Write its name next time to bring it to life.' : '';
-    note(id, hinted() ? 'h' : 'r', earn); if (btn) btn.className = 'yes'; change(earn, btn || $('slots'), false, 'right');
+    note(id, hinted() ? 'h' : 'r', earn); if (btn) btn.className = 'yes'; change(earn + spare, btn || $('slots'), false, 'right');
     if (b.alive && b.own) { cur.happy = true; setPhoto(-1); act(id, 'flap', 150); setTimeout(() => cur?.id === id && act(id, 'feed'), 1700); setTimeout(() => cur?.id === id && act(id, 'look'), 4600); }
   } else {
     if (btn) { btn.className = 'no'; [...$('opts').children].find(e => e.dataset.name === d.name).className = 'yes'; }
@@ -478,16 +484,16 @@ function finish(right, news, crisis) {
 }
 $('buy').onclick = async () => {
   if (busy || $('done').hidden) return; const id = cur.id, t = tierOf(id); if (B(id).own || S.seeds < t.buy) return;
-  busy = true; $('buy').disabled = true; S.b[id] = { ...B(id), own: true, paid: t.buy, alive: false, when: Date.now() }; if (prizeFor(id)) S.prize = id; const spare = S.bait?.[BIRDS[id].tier] && !away(BIRDS[id].tier).length ? baitCost(BIRDS[id].tier) : 0; if (spare) S.bait = { ...S.bait, [BIRDS[id].tier]: false }; // bait left over when the tier is complete is paid back
-  change(spare - t.buy, $('seeds2')); await wait(still.matches ? 300 : 950); busy = false;
-  home(); arrive(id); prizeSoon(); const up = BIRDS[id].tier + 1, opens = up < 6 && homed(up - 1) === NEED;
-  say(moved = opens ? `<b>${NEED} birds from tier ${up - 1} have moved in.</b> ${inTier(up).length ? `You can now use the ${TIERS[up - 1].name.toLowerCase()}.` : `The ${TIERS[up - 1].name.toLowerCase()} will open when its birds arrive.`}` : `<b>The ${BIRDS[id].name} has moved in.</b> Next time you see one, write its name to bring it to life.`);
+  busy = true; $('buy').disabled = true; const had = S.sets?.[BIRDS[id].tier]; S.b[id] = { ...B(id), own: true, paid: t.buy, alive: false, when: Date.now() }; if (prizeFor(id)) S.prize = id;
+  change(-t.buy, $('seeds2')); await wait(still.matches ? 300 : 950); busy = false;
+  home(); arrive(id); prizeSoon(); const set = BIRDS[id].tier, won = !had && S.sets?.[set]; const up = BIRDS[id].tier + 1, opens = up < 6 && homed(up - 1) === NEED;
+  say(moved = won ? `<b>That’s every tier ${set} bird!</b> You’ve won the ${RAD[set - 1].name.toLowerCase()}, a radioactive badge that stays by your name on the leaderboard for good.` : opens ? `<b>${NEED} birds from tier ${up - 1} have moved in.</b> ${inTier(up).length ? `You can now use the ${TIERS[up - 1].name.toLowerCase()}.` : `The ${TIERS[up - 1].name.toLowerCase()} will open when its birds arrive.`}` : `<b>The ${BIRDS[id].name} has moved in.</b> Next time you see one, write its name to bring it to life.`);
 };
 async function turn(tier) {
   if (busy || S.over || !inTier(tier).length || !unlocked(tier)) return; const t = TIERS[tier - 1]; if (S.seeds < t.look) return;
   busy = true; S.use = tier; const id = choose(tier); if (!await fetched(id)) { busy = false; return; } if (t.look) { change(-t.look, $('scope').hidden ? $('seeds') : $('seeds2')); await wait(still.matches ? 200 : 600); } busy = false;
   const b = B(id), first = !b.seen;
-  if (id !== S.open) { S.since = { ...S.since, [tier]: b.own ? (S.since?.[tier] || 0) + 1 : 0 }; if (!b.own && S.bait?.[tier]) S.bait = { ...S.bait, [tier]: false }; } // a new question
+  if (id !== S.open) { S.since = { ...S.since, [tier]: b.own ? (S.since?.[tier] || 0) + 1 : 0 }; if (S.bait?.[tier] && prey(tier).includes(id)) S.bait = { ...S.bait, [tier]: false }; } // a new question
   S.open = id; save(); ask(id, 'learn', b.own ? 'type' : 'pick');
   await reveal(id, first); if (cur?.id === id && !cur.lock) Sound.bird(id); if (cur?.kind === 'type' && matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true });
 }
@@ -566,18 +572,18 @@ function scatter(n, rect) {
 /* ---------- the weather turns when the seeds run out ---------- */
 const MOODS = ['', 'night', 'rain', 'storm', 'drought', 'fire'], wc = $('weather').getContext('2d'); let mood = -1, drops = [], bolt = null, nextBolt = 0, wet = false;
 // a picture of the landscape, with its grass carried on below it by a mirrored strip, for behind the boxes
-const scenery = src => { const e = document.createElement('div'); e.className = 'scenery'; e.innerHTML = `<img alt="" src="${src}"><p><img alt="" src="${src}"></p>`; return e; };
+const scenery = (src, m = 0) => { const e = document.createElement('div'); e.className = 'scenery'; e.innerHTML = `<img alt="" src="${src}"><canvas class="ups" data-m="${m}" width="1920" height="1080"></canvas><p><img alt="" src="${src}"></p>`; return e; };
 const sky = m => `scenes/world-${MOODS[m]}.jpg`;
 function weather(now) {
   const M = () => visit ? 0 : S.mood; if (mood === M()) return; const from = mood; mood = M(); // it is always fine on a visit
-  drops = []; bolt = null; nextBolt = performance.now() + 2200; document.body.dataset.mood = MOODS[mood];
+  drops = []; bolt = null; nextBolt = performance.now() + 2200; document.body.dataset.mood = MOODS[mood]; hang();
   const old = [...$('skies').children], fade = now || still.matches ? 0 : from > 0 && !mood ? 1800 : 2600, drop = () => old.forEach(e => e.remove());
-  if (mood) { const i = scenery(sky(mood)); i.firstChild.onload = () => { if (mood !== M() || !i.isConnected) return; i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade, fill: 'both', easing: 'ease-in-out' }).finished.then(drop, drop); }; i.style.opacity = 0; $('skies').append(i); }
+  if (mood) { const i = scenery(sky(mood), mood); i.firstChild.onload = async () => { await Promise.race([dress(i.querySelector('.ups')), wait(5000)]); if (mood !== M() || !i.isConnected) return; i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade, fill: 'both', easing: 'ease-in-out' }).finished.then(drop, drop); }; i.style.opacity = 0; $('skies').append(i); }
   else old.forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fade, fill: 'both' }).finished.then(() => e.remove(), () => e.remove()));
-  if (mood < 5) setTimeout(() => { new Image().src = sky(mood + 1); }, 4000);
+  if (mood < 5) setTimeout(() => { new Image().src = sky(mood + 1); if (mood && layers(shopOf(S)).length) plot(MOODS[mood + 1]).catch(() => {}); }, 4000);
 }
 const puff = (...stops) => { const c = document.createElement('canvas'), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); c.width = c.height = 64; stops.forEach(([p, k]) => g.addColorStop(p, k)); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c; };
-const SMOKE = puff([0, 'rgba(24,16,14,.34)'], [1, 'rgba(24,16,14,0)']);
+const SPRAY = puff([0, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']), SMOKE = puff([0, 'rgba(24,16,14,.34)'], [1, 'rgba(24,16,14,0)']);
 // where it burns: x, y of the base, width, flame height, amount
 const FIRES = [[262, 640, 400, 250, 5], [70, 1075, 300, 120, 1.6], [90, 560, 250, 170, 3], [330, 520, 210, 130, 2], [530, 735, 150, 105, 1.4], [415, 285, 210, 85, 1.2], [945, 505, 390, 150, 4], [650, 545, 260, 42, 1.2], [1530, 1010, 210, 120, 1.4], [1790, 960, 190, 105, 1.2], [930, 430, 220, 70, 1], [1200, 1075, 280, 80, 1]];
 let fire; // flames are drawn on the graphics chip; without one, the burning scene, smoke and embers still show
@@ -652,27 +658,100 @@ async function quizAnswer(right, btn) {
 }
 
 /* ---------- the store: things that stand in the landscape ----------
-   S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder, car: true }.
+   S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder,
+   car: true (the Porsche), alfa, lexus, jimny, getz, m3: true, parked: which car is out, sheikh: true, and cliff, pond, trees, hills, house: true for each upgrade }.
    Their pictures come from art3d/decor.py. BOX is where each one goes in the 1920 x 1080 landscape: left, top, width, height. */
-const COST = { roof: 1000, m: 2000, f: 2000, feeder: 3000, car: 5000 }, ROOFMAX = 15;
-const BOX = { car: [530, 560, 215, 120], feeder: [800, 620, 90, 140], m: [705, 635, 95, 125], f: [705, 635, 95, 125] }, SEAT = [752, 742], TRAY = [842, 690], FRONT = 744; // birds lower than FRONT stand nearer to us than the chair and feeder
+const COST = { cliff: 1000, pond: 1000, trees: 1000, hills: 1000, house: 1000, roof: 1000, m: 2000, f: 2000, sheikh: 6000, feeder: 3000, car: 5000, m3: 1200, alfa: 800, lexus: 800, jimny: 800, getz: 50 }, ROOFMAX = 15;
+const CARS = ['alfa', 'lexus', 'jimny', 'getz', 'm3'], GARAGE = ['car', ...CARS], parked = s => s[s.parked] ? s.parked : GARAGE.find(k => s[k]) || ''; // the pictures of CARS are side by side in one file
+const BOX = { car: [530, 560, 215, 120], cars: [530, 555, 245, 135], feeder: [800, 620, 90, 140], m: [705, 635, 95, 125], f: [705, 635, 95, 125] }, SEAT = [752, 742], TRAY = [842, 690], FRONT = 744; // birds lower than FRONT stand nearer to us than the chair and feeder
 const POSES = ['rest', 'half', 'bl', 'l', 'hl', 'c', 'hr', 'r', 'br'], TURNED = { bl: -118, l: -72, hl: -38, c: 0, hr: 38, r: 72, br: 118 };
-const props = {}, prop = k => props[k] ||= load(`scenes/shop-${k}.webp`).then(i => { props[k].im = i; dirty = true; return i; }, e => { delete props[k]; throw e; });
+const props = {}, file = k => CARS.includes(k) ? 'cars' : k, prop = n => { const k = file(n); return props[k] ||= load(`scenes/shop-${k}.webp`).then(i => { props[k].im = i; dirty = true; return i; }, e => { delete props[k]; throw e; }); };
 const shopOf = v => v.shop || {}, sitter = s => s.who === 'f' && s.f ? 'f' : s.m ? 'm' : s.f ? 'f' : '';
 const roofText = t => tidy(t).slice(0, ROOFMAX).replace(/[\ud800-\udbff]$/, '').trim();
-let sign = {}; // the words on the thatch, as darker straw
-function thatch(text) {
-  if (sign.text === text) return sign.c; const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 960; c.height = 210; let px = 170;
-  const font = () => x.font = `800 ${px}px Gabarito, system-ui, sans-serif`; font(); const w = x.measureText(text).width; if (w > 920) { px *= 920 / w; font(); }
-  x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#4a2f14'; x.fillText(text, 480, 108); x.globalCompositeOperation = 'source-atop'; let r = 7; const R = () => (r = r * 16807 % 2147483647) / 2147483647;
-  for (let i = 0; i < 2600; i++) { const a = R() * 960, b = R() * 210; x.strokeStyle = pick(['rgba(122,84,40,.5)', 'rgba(36,20,8,.5)', 'rgba(160,118,62,.32)']); x.lineWidth = 1 + R() * 2; x.beginPath(); x.moveTo(a, b); x.lineTo(a + (R() - .5) * 9, b + 16 + R() * 30); x.stroke(); }
-  sign = { text, c }; return c;
+/* The words on the roof are strung in small warm lights. The letters are worn down to thin lines, and bulbs hang along them. */
+const ROOF = [788, 499, 326, 62], SIGN = [778, 489, 346, 82], GLOW = [.25, 1, .7, .9, .25, .8]; // GLOW is how far the light carries, by weather
+function thin(a, w, h) { // Zhang and Suen's way of thinning a shape to lines one dot wide
+  let more = true; while (more) { more = false; for (const s of [0, 1]) { const del = []; for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; if (!a[i]) continue; const p = [a[i - w], a[i - w + 1], a[i + 1], a[i + w + 1], a[i + w], a[i + w - 1], a[i - 1], a[i - w - 1]], n = p[0] + p[1] + p[2] + p[3] + p[4] + p[5] + p[6] + p[7]; if (n < 2 || n > 6) continue;
+    let t = 0; for (let q = 0; q < 8; q++) if (!p[q] && p[(q + 1) % 8]) t++; if (t !== 1) continue; if (s ? p[0] && p[2] && p[6] || p[0] && p[4] && p[6] : p[0] && p[2] && p[4] || p[2] && p[4] && p[6]) continue; del.push(i); }
+    for (const i of del) a[i] = 0; if (del.length) more = true; } }
 }
-document.fonts?.load('800 60px Gabarito').then(() => { sign = {}; dirty = true; }, () => {});
-function writing(c, text) { // a lit lower edge, then the dark straw, so it looks cut into the roof
-  if (!text) return; const t = thatch(text); c.save(); c.globalAlpha = .55; c.filter = 'brightness(4.2) saturate(.55)'; c.drawImage(t, 795.5, 500.5, 290, 63.5); c.restore(); c.globalAlpha = .9; c.drawImage(t, 795, 499, 290, 63.5); c.globalAlpha = 1;
+let strung = {};
+function string(text) { // where the wires and bulbs go, in the landscape's own units
+  if (strung.text === text) return strung; const S6 = 6, [x, y, w, h] = ROOF, cv = document.createElement('canvas'), W = cv.width = w * S6, H = cv.height = h * S6, g = cv.getContext('2d', { willReadFrequently: true }); let f = H * .8;
+  const font = () => { g.font = `400 ${f}px Gabarito, system-ui, sans-serif`; g.letterSpacing = f * .1 + 'px'; }; font(); const m = g.measureText(text).width; if (m > W * .96) { f *= W * .96 / m; font(); } g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2 + f * .05, H * .54);
+  const D = g.getImageData(0, 0, W, H).data, a = new Uint8Array(W * H), P = []; for (let i = 0; i < a.length; i++) a[i] = D[i * 4 + 3] > 110 ? 1 : 0; thin(a, W, H); for (let i = 0; i < a.length; i++) if (a[i]) P.push(i);
+  const step = Math.max(2.6, Math.min(3.9, f / S6 * .125)) * S6, left = new Set(P), bulbs = [], wires = [], next = i => [1, W, -1, -W, W + 1, W - 1, -W - 1, 1 - W].map(d => i + d).filter(q => left.has(q)), gap = (p, q) => Math.hypot(p % W - q % W, (p / W | 0) - (q / W | 0));
+  for (const e of P.filter(p => next(p).length === 1).concat(P)) { if (!left.has(e)) continue; let p = e, run = step; const line = [p];
+    while (p !== undefined) { left.delete(p); if (run >= step && bulbs.every(b => gap(b, p) >= step * .72)) { bulbs.push(p); run = 0; } const q = next(p)[0]; if (q !== undefined) { run += gap(p, q); line.push(q); } p = q; } if (line.length > 3) wires.push(line); }
+  const at = i => [x + i % W / S6, y + (i / W | 0) / S6]; return strung = { text, r: step / S6, bulbs: bulbs.map(at), wires: wires.map(l => l.map(at)) };
 }
-function stand(c, k, pose = 0) { const i = props[k]?.im, b = BOX[k]; if (i) { const n = k.length === 1 ? POSES.length : 1, w = i.width / n; c.drawImage(i, w * pose, 0, w, i.height, ...b); } }
+function writing(c, text, glow = GLOW[0]) {
+  if (!text) return; const { r, bulbs, wires } = string(text); c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(38,26,12,.55)'; c.lineWidth = .8; for (const l of wires) { c.beginPath(); for (const [u, v] of l) c.lineTo(u, v + .5); c.stroke(); }
+  const disc = (u, v, R, L) => { const q = c.createRadialGradient(u, v, 0, u, v, R); for (const [p, k] of L) q.addColorStop(p, k); c.fillStyle = q; c.fillRect(u - R, v - R, 2 * R, 2 * R); };
+  c.globalCompositeOperation = 'screen'; for (const [u, v] of bulbs) disc(u, v + .6, r * (2.2 + 1.9 * glow), [[0, `rgba(255,178,82,${.3 - .17 * glow})`], [.4, `rgba(255,150,50,${.1 - .045 * glow})`], [1, 'rgba(255,130,30,0)']]);
+  c.globalCompositeOperation = 'source-over'; for (const [u, v] of bulbs) disc(u, v, r * .44, [[0, '#fffef6'], [.45, '#fff0c4'], [.85, '#ffc766'], [1, 'rgba(226,140,40,0)']]); c.restore();
+}
+const signs = $('sign'); let signed = ''; // the sign has its own canvas, three times as sharp, so it stays bright when the weather dims the birds
+function hang() { const t = shopOf(view()).roof || '', m = visit ? 0 : S.mood, k = t + '|' + m; if (signed === k) return; signed = k; const c = signs.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, signs.width, signs.height); c.setTransform(3, 0, 0, 3, -SIGN[0] * 3, -SIGN[1] * 3); writing(c, t, GLOW[m]); }
+document.fonts?.load('400 60px Gabarito').then(() => { strung = {}; signed = ''; hang(); }, () => {});
+
+/* The landscape upgrades are pictures with soft edges laid over the landscape, one set for each weather (art/upgrades.py).
+   Fine weather has a file for each; the others have one file each with every upgrade in it. "both" is the hills behind the new trees. */
+const UPS = ['hills', 'trees', 'cliff', 'pond', 'house'], PLOT = { hills: [100, 0, 1150, 470], trees: [0, 0, 1330, 860], both: [0, 0, 1250, 470], cliff: [1050, 180, 870, 520], pond: [380, 600, 1120, 360], house: [700, 400, 630, 380] };
+const SHEET = { trees: [0, 0], pond: [0, 860], cliff: [0, 1220], both: [1330, 0], hills: [1330, 470], house: [1330, 940] };
+const layers = s => { const both = s.hills && s.trees; return UPS.filter(k => s[k] && !(both && k === 'hills')).flatMap(k => both && k === 'trees' ? ['trees', 'both'] : [k]); };
+const sheets = {}, plot = f => sheets[f] ||= load(`scenes/up-${f}.webp`).catch(e => { delete sheets[f]; throw e; });
+async function lay(c, L, m) { const I = await Promise.all(L.map(k => plot(m ? MOODS[m] : k))); return () => L.forEach((k, i) => c.drawImage(I[i], ...(m ? SHEET[k] : [0, 0]), PLOT[k][2], PLOT[k][3], ...PLOT[k])); }
+async function dress(cv) { // lays the bought upgrades over one picture of the landscape
+  const L = layers(shopOf(view())), key = L.join(); if (cv.dataset.on === key) return; cv.dataset.on = key; const c = cv.getContext('2d');
+  try { const draw = await lay(c, L, +cv.dataset.m); if (cv.dataset.on !== key) return; c.clearRect(0, 0, 1920, 1080); draw(); if (cv.dataset.m === '0') { depth = null; dirty = true; } } catch { if (cv.dataset.on === key) cv.dataset.on = '?'; }
+}
+const dressAll = () => document.querySelectorAll('.ups').forEach(dress);
+function flow(c, now) { // the waterfall, the fountain and their spray keep moving
+  const s = shopOf(view()), m = visit ? 0 : S.mood; if (still.matches || m > 3) return; const t = now / 1000, fr = v => v - Math.floor(v); c.save(); c.lineCap = 'round';
+  if (s.cliff) {
+    for (let i = 0; i < 150; i++) { const a = fr(i * .618034), z = fr(i * .3819 + .2), k = fr(t * (.42 + .22 * z) + z * 7), q = k * k * .6 + k * .4, x = 1529 + a * 143 - q * (11 + 5 * a), y = 305 + q * 212, l = 9 + 26 * q; c.strokeStyle = `rgba(255,255,255,${(.10 + .30 * z) * Math.min(1, k * 8, (1 - k) * 6)})`; c.lineWidth = .8 + 1.5 * z; c.beginPath(); c.moveTo(x, y); c.lineTo(x - l * .05, y + l); c.stroke(); }
+    for (let i = 0; i < 9; i++) { const k = fr(t * .16 + i / 9), w = 26 + 46 * k; c.globalAlpha = .34 * Math.sin(Math.PI * k); c.drawImage(SPRAY, 1524 + fr(i * .618) * 126 - w + 10 * k, 518 - 30 * k - w * .6, w * 2, w * 1.2); } c.globalAlpha = 1;
+  }
+  if (s.pond) {
+    c.fillStyle = 'rgba(240,250,255,.85)'; const drop = (x, y, r, a) => { c.globalAlpha = a; c.beginPath(); c.ellipse(x, y, r * .75, r * 1.5, 0, 0, 7); c.fill(); };
+    for (const [n, y0, r0, r1, y1, sp] of [[14, 683, 1, 14, 720, 1.5], [26, 730, 30, 36, 764, 1.5], [44, 773, 60, 66, 836, 1.05]]) for (let i = 0; i < n; i++) { const a = fr(i * .618034) * 6.283, k = fr(t * sp + i * .3819), R = r0 + (r1 - r0) * Math.sqrt(k); drop(654 + Math.cos(a) * R, y0 + (y1 - y0) * k * k + Math.sin(a) * R * .2 - (n === 14 ? 10 * Math.sin(Math.PI * Math.min(1, k * 2)) : 0), .9 + .5 * fr(i * .27), .75 * Math.min(1, k * 6)); }
+    c.strokeStyle = '#e6f2f7'; c.lineWidth = 1; for (let i = 0; i < 6; i++) { const k = fr(t * .8 + i / 6), a = fr(i * .618) * 6.283; c.globalAlpha = .5 * (1 - k); c.beginPath(); c.ellipse(654 + Math.cos(a) * 63, 840 + Math.sin(a) * 13, 3 + 13 * k, 1 + 3.5 * k, 0, 0, 7); c.stroke(); }
+  }
+  c.restore();
+}
+
+/* The sheikh walks a loop round the whole landscape (WALK in data.js, from art/walk.py). A picture of how far away everything
+   is lets him pass behind trees, the fence and the house. At four places he stops, and an eagle from the landscape flies to his glove to be fed. */
+const CELL = { w: 149, h: 216, foot: [.3564, .8913], tall: .7735, glove: [.7378, .3849] }, MEAL = 5200, PAUSE = 2600;
+let depth = null, depths = null, sheikh = null, hawk = ''; // hawk is the eagle on his glove, or on its way there or back
+const mc = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+function near() { // the distances as they are now: upgrades change some of them
+  if (depth) return depth; if (!depths) { depths = {}; load('scenes/depth.webp').then(i => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.canvas.width = 960; x.canvas.height = 540; x.drawImage(i, 0, 0); depths.d = x.getImageData(0, 0, 960, 540).data; dirty = true; }, () => { depths = null; }); }
+  if (!depths?.d) return null; const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), up = document.querySelector('.ups'); x.canvas.width = 960; x.canvas.height = 540; if (up) x.drawImage(up, 0, 0, 960, 540); const u = x.getImageData(0, 0, 960, 540).data; depth = new Uint8Array(960 * 540); for (let i = 0; i < depth.length; i++) depth[i] = depths.d[i * 4 + (u[i * 4 + 3] > 128 ? 1 : 0)]; return depth;
+}
+const eagles = birds => birds.filter(i => eagle(i) && art[i] && diner?.id !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && guestOf(view()) !== i);
+function stroll(now, birds) { // where he is and what he is doing
+  const N = WALK.steps.length; if (!sheikh) { const L = Object.values(WALK.stops), a = still.matches ? WALK.stops.lawn : pick(L); sheikh = { at: (a + N - (still.matches ? 0 : 14)) % N, t: now, go: 0 }; }
+  const w = sheikh, dt = Math.min(120, now - w.t); w.t = now;
+  if (hawk && !birds.includes(hawk)) { hawk = ''; w.stop = null; } // the eagle has been sold
+  if (w.stop) { const t = now - w.stop.t0; if (t > (w.stop.id ? HOP * 2 + MEAL : PAUSE)) { w.stop = null; hawk = ''; } }
+  else if (!still.matches) { const a = Math.floor(w.at); w.at = (w.at + dt / 500) % N; w.go += dt / 1000; const b = Math.floor(w.at); if (a !== b && Object.values(WALK.stops).includes(b)) { const L = eagles(birds); hawk = L.length ? pick(L) : ''; delete acts[hawk]; w.at = b; w.stop = { t0: now, id: hawk }; } }
+  const s = shopOf(view()), i = Math.floor(w.at), k = w.at - i, p = WALK.steps[i], q = WALK.steps[(i + 1) % N], y = v => v[v[0] > 1100 ? s.cliff ? 2 : 1 : s.hills ? 2 : 1], mix = (a, b) => a + (b - a) * k; return Object.assign(w, { x: mix(p[0], q[0]), y: mix(y(p), y(q)), h: mix(p[3], q[3]), way: p[4], far: mix(p[5], q[5]) });
+}
+function drawSheikh(c, now) {
+  const im = props.sheikh?.im, w = sheikh, D = near(); if (!im || !D) return; const H = w.h / CELL.tall, W = H * CELL.w / CELL.h, x0 = w.x - CELL.foot[0] * W, y0 = w.y - CELL.foot[1] * H, X = Math.floor(x0), Y = Math.floor(y0), cw = Math.ceil(W) + 2, ch = Math.ceil(H) + 2, stop = w.stop, t = stop ? now - stop.t0 : 0, sit = stop?.id && t > HOP && t < HOP + MEAL;
+  let col = Math.floor(w.go * 8) % 8, line = w.way; if (stop || still.matches) { line = 8; col = !stop?.id ? 0 : sit && (t - HOP) % 1300 > 450 ? 2 : 1; }
+  mc.canvas.width = cw; mc.canvas.height = ch; mc.save(); mc.translate(w.x - X, w.y - Y); mc.scale(w.h * .3, w.h * .06); const g = mc.createRadialGradient(-.15, 0, 0, -.15, 0, 1); g.addColorStop(0, 'rgba(8,18,10,.5)'); g.addColorStop(1, 'rgba(8,18,10,0)'); mc.fillStyle = g; mc.fillRect(-1.2, -1, 2.4, 2); mc.restore(); mc.imageSmoothingQuality = 'high'; mc.drawImage(im, col * CELL.w, line * CELL.h, CELL.w, CELL.h, x0 - X, y0 - Y, W, H);
+  const I = mc.getImageData(0, 0, cw, ch), d = I.data; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const u = X + x, v = Y + y; if (u >= 0 && v >= 0 && u < 1920 && v < 1080 && D[(v >> 1) * 960 + (u >> 1)] < w.far - 2.5) d[(y * cw + x) * 4 + 3] = 0; } mc.putImageData(I, 0, 0); c.drawImage(mc.canvas, X, Y);
+}
+function drawHawk(c, now) { // the eagle's flight to the glove, its meal and its way home
+  const w = sheikh, id = hawk; if (!id || !w?.stop || !art[id]) return; const t = now - w.stop.t0, H = w.h / CELL.tall, W = H * CELL.w / CELL.h, to = [w.x + (CELL.glove[0] - CELL.foot[0]) * W, w.y + (CELL.glove[1] - CELL.foot[1]) * H], u = w.h * .00139;
+  if (t < HOP) flight(c, id, ease(t / HOP), true, now, to, u); else if (t > HOP + MEAL) flight(c, id, 1 - ease((t - HOP - MEAL) / HOP), false, now, to, u);
+  else { const k = (t - HOP) % 1300, bite = k > 450 ? Math.sin(Math.PI * (k - 450) / 850) : 0; paint(c, id, ...to, u, 0, { ...REST, head: -10 * bite * Math.abs(Math.sin(k / 90)), tilt: -5 * bite, flap: t < HOP + 500 ? .5 + .4 * Math.cos(now / 45) : null, air: true, dry: true }); }
+}
+function stand(c, k, pose = 0) { const f = file(k), i = props[f]?.im, b = BOX[f]; if (i) { const n = f === 'cars' ? CARS.length : k.length === 1 ? POSES.length : 1; if (f === 'cars') pose = CARS.indexOf(k); const w = i.width / n; c.drawImage(i, w * pose, 0, w, i.height, ...b); } }
 /* The person lifts their binoculars now and then to watch one of the birds; a bird now and then flies to the feeder and back. */
 let watching = null, nextWatch = 0, diner = null, nextDiner = 0;
 const HOP = 1500, EAT = 2600; // the flight each way, and one round of pecking
@@ -689,13 +768,13 @@ let settling = null, leaving = null; // { id, t0 }: the chosen bird on its way t
 const STAY = 200, guestOf = v => { const s = shopOf(v), g = s.feeder && s.guest; return g && v.b[g]?.own ? g : ''; };
 function dine(now, birds) {
   if (diner && (now - diner.t0 > HOP * 2 + EAT * diner.n || !birds.includes(diner.id))) { diner = null; nextDiner = now + 9000 + Math.random() * 14000; }
-  if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const guest = guestOf(view()), free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i && i !== guest && leaving?.id !== i);
+  if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const guest = guestOf(view()), free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i && i !== guest && leaving?.id !== i && hawk !== i);
   if (now >= nextDiner && free.length) diner = { id: pick(free), t0: now, n: guest ? 0 : 2 + (Math.random() < .4) };
 }
 const SMALL = .115, side = id => TRAY[0] > BIRDS[id].at[0] ? 1 : 0; // how big a bird is on the feeder, and which way it faces there
-function flight(c, id, q, away, now) { // q: 0 at home, 1 at the feeder
-  const w = BIRDS[id].at, dip = BIRDS[id].swim ? (RIG[id].feet[1] - BIRDS[id].swim) * SMALL : 0; q = Math.min(1, Math.max(0, q));
-  paint(c, id, w[0] + (TRAY[0] - w[0]) * q, w[1] + (TRAY[1] - dip - w[1]) * q - Math.sin(Math.PI * q) * 70, w[2] + (SMALL - w[2]) * q, away ? side(id) : 1 - side(id), { ...REST, air: true, tilt: 7 * Math.sin(Math.PI * q), flap: .15 + .85 * Math.cos(now / 38) });
+function flight(c, id, q, away, now, to = TRAY, small = SMALL) { // q: 0 at home, 1 at the feeder or on the glove
+  const w = BIRDS[id].at, dip = BIRDS[id].swim ? (RIG[id].feet[1] - BIRDS[id].swim) * small : 0, facing = to[0] > w[0] ? 1 : 0; q = Math.min(1, Math.max(0, q));
+  paint(c, id, w[0] + (to[0] - w[0]) * q, w[1] + (to[1] - dip - w[1]) * q - Math.sin(Math.PI * q) * 70, w[2] + (small - w[2]) * q, away ? facing : 1 - facing, { ...REST, air: true, tilt: 7 * Math.sin(Math.PI * q), flap: .15 + .85 * Math.cos(now / 38) });
 }
 const ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 const perch = (c, id, p) => paint(c, id, TRAY[0], TRAY[1], SMALL, side(id), { ...p, dx: 0, air: true, dry: true });
@@ -711,7 +790,7 @@ function drawGuest(c, now, id) {
 }
 function invite(id) { // the chosen bird flies to the feeder; whichever bird is there goes home. An empty id just sends it home
   const old = guestOf(S), now = performance.now(); if (busy || S.over || visit || id === old || id && (!B(id).own || S.seeds < STAY)) return;
-  settling = leaving = null; if (!still.matches) {
+  settling = leaving = null; if (id && id === hawk) { hawk = ''; if (sheikh) sheikh.stop = null; } if (!still.matches) {
     if (old) leaving = { id: old, t0: now }; if (id) settling = { id, t0: now };
     if (diner && id) { const t = now - diner.t0, out = HOP + EAT * diner.n, q = t < HOP ? t / HOP : t < out ? 1 : 1 - (t - out) / HOP; if (diner.id === id) { settling.t0 = now - q * HOP; diner = null; } else if (diner.n && t < out) diner.t0 = now - out - (1 - q) * HOP; }
   } else diner = null;
@@ -726,50 +805,70 @@ function feederCard() {
 }
 $('freeFeeder').onclick = () => invite('');
 const wares = [
-  { k: 'roof', name: 'Writing on the roof', text: 'Up to 15 letters and spaces, woven into the thatch. New writing replaces the old.' },
+  'Upgrade the landscape',
+  { k: 'cliff', name: 'Cliffs', text: 'Layered red rock with a wide waterfall pouring over the edge and a rainbow in its spray.' },
+  { k: 'pond', name: 'Pond', text: 'A stone fountain, a wooden jetty, water lilies and koi carp.' },
+  { k: 'trees', name: 'Trees', text: 'Giant redwoods tower over the wood, with silver birches, a copper beech and bluebells.' },
+  { k: 'hills', name: 'Mountains', text: 'A fairytale castle above its own little town, and crags and thick heather on the moor.' },
+  { k: 'house', name: 'House', text: 'Wisteria in flower round the cottage, new thatch, shutters and lanterns.' },
+  'People',
+  { k: 'sheikh', name: 'A sheikh', text: 'He walks all round your landscape. If an eagle lives there, it flies down to his glove to be fed.' },
   { k: 'm', name: 'A man with binoculars', text: 'He sits in front of the cottage and watches your birds.' },
   { k: 'f', name: 'A woman with binoculars', text: 'She sits in front of the cottage and watches your birds.' },
-  { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed. Press it to choose a bird to stay there, for 200 seeds.' },
-  { k: 'car', name: 'Porsche', text: 'Bright red, and parked beside the cottage.' }
+  'Cars',
+  { k: 'car', name: 'Porsche', text: 'Bright red, low and fast.' },
+  { k: 'm3', name: 'BMW M3', text: 'Deep blue, with a very big grille.' },
+  { k: 'alfa', name: 'Alfa Romeo jeep', text: 'Dark red, with the famous shield on the front.' },
+  { k: 'lexus', name: 'Lexus NX350', text: 'White, sharp-edged and very quiet.' },
+  { k: 'jimny', name: 'Suzuki jeep', text: 'Small, square and bright yellow. It will go anywhere.' },
+  { k: 'getz', name: 'Hyundai Getz', text: 'It has seen better days, but it starts most mornings.' },
+  'For the cottage',
+  { k: 'roof', name: 'Lights on the roof', text: 'Up to 15 letters and spaces, strung in small warm lights. New words replace the old.' },
+  { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed. Press it to choose a bird to stay there, for 200 seeds.' }
 ];
-const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240] }; // the part of the landscape each card shows: left, top, width
+const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240], cliff: [1130, 150, 790], pond: [560, 610, 560], trees: [0, 0, 1250], hills: [230, 0, 960], house: [730, 430, 440], sheikh: [1080, 610, 215] }; // the part of the landscape each card shows: left, top, width
 let backdrop; const ground = () => backdrop ||= load('scenes/world.jpg').catch(e => { backdrop = null; throw e; });
-async function shot(c, k, text) {
-  const [l, t, w] = SHOT[k], x = c.getContext('2d'), z = c.width / w; try { const [g] = await Promise.all([ground(), k === 'roof' ? 0 : prop(k)]); x.setTransform(z, 0, 0, z, -l * z, -t * z); x.imageSmoothingQuality = 'high'; x.drawImage(g, 0, 0, 1920, 1080); if (k === 'roof') writing(x, text); else stand(x, k, k.length === 1 ? 5 : 0); } catch {}
+async function shot(c, k, text) { // the item as it would look in this player's own landscape
+  const up = UPS.includes(k), [l, t, w] = SHOT[k] || SHOT.car, x = c.getContext('2d'), z = c.width / w, put = () => { x.setTransform(z, 0, 0, z, -l * z, -t * z); x.imageSmoothingQuality = 'high'; };
+  try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...shopOf(S), [k]: true } : shopOf(S)), 0), up || k === 'roof' ? 0 : prop(k)]); put(); x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h, p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (!up) stand(x, k, k.length === 1 ? 5 : 0); } catch {}
 }
 function store() {
   const s = shopOf(S); $('purse').textContent = `You have ${seedsText(S.seeds)}`;
-  $('wares').replaceChildren(...wares.map(({ k, name, text }) => {
-    const c = document.createElement('article'), has = k !== 'roof' && s[k], person = k.length === 1, out = person && has && sitter(s) === k, b = document.createElement('button'), can = S.seeds >= COST[k]; c.className = 'card'; c.dataset.k = k;
+  $('wares').replaceChildren(...wares.map(w => {
+    if (typeof w === 'string') { const h = document.createElement('h2'); h.className = 'aisle'; h.textContent = w; return h; } const { k, name, text } = w;
+    const c = document.createElement('article'), has = k !== 'roof' && s[k], person = k.length === 1, car = GARAGE.includes(k), swap = person || car, out = has && (person ? sitter(s) === k : car && parked(s) === k), b = document.createElement('button'), can = S.seeds >= COST[k]; c.className = 'card'; c.dataset.k = k;
     c.innerHTML = `<canvas width="480" height="300" aria-hidden="true"></canvas><div><h2>${name}</h2><p>${text}</p>${k === 'roof' ? `<label for="roofIn">Your words</label><input id="roofIn" maxlength="${ROOFMAX}" autocomplete="off" enterkeyhint="done"><small id="roofMsg" role="status"></small>` : ''}</div>`;
-    b.className = 'go'; b.textContent = out || has && !person ? 'In your landscape' : has ? 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(COST[k])}` : `Costs ${seedsText(COST[k])}`; b.disabled = has ? out || !person : !can; b.onclick = () => purchase(k); c.lastChild.append(b);
+    b.className = 'go'; b.textContent = out && car ? 'Parked by the cottage' : out || has && !swap ? 'In your landscape' : has ? car ? 'Park this one, free' : 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(COST[k])}` : `Costs ${seedsText(COST[k])}`; b.disabled = has ? out || !swap : !can; b.onclick = () => purchase(k); c.lastChild.append(b);
     const cv = c.firstChild; if (k === 'roof') { const i = c.querySelector('input'), show = () => shot(cv, k, roofText(i.value)); i.value = s.roof || ''; i.oninput = () => { c.querySelector('#roofMsg').textContent = ''; show(); }; i.onkeydown = e => { if (e.key === 'Enter' && !b.disabled) b.click(); }; show(); } else shot(cv, k);
     return c;
   }));
 }
 function purchase(k) {
-  const s = shopOf(S), person = k.length === 1, has = k !== 'roof' && s[k]; if (busy || S.over || has && !person || !has && S.seeds < COST[k]) return; let roof = s.roof;
+  const s = shopOf(S), person = k.length === 1, car = GARAGE.includes(k), has = k !== 'roof' && s[k]; if (busy || S.over || has && !person && !car || !has && S.seeds < COST[k]) return; let roof = s.roof;
   if (k === 'roof') { roof = roofText($('roofIn').value); const m = !roof ? 'Type some words first.' : rude(roof) ? 'Please choose different words.' : roof === s.roof ? 'That’s already on your roof.' : ''; if (m) { $('roofMsg').textContent = m; $('roofIn').focus(); return; } }
-  S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }) }; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-COST[k], $('chip'));
-  const at = k === 'roof' ? 950 : BOX[k][0] + BOX[k][2] / 2; if (fit.pans) $('world').scrollTo({ left: at / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
-  say({ roof: '<b>Your words are on the roof.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}`, car: '<b>The Porsche is parked beside the cottage.</b>' }[k]);
+  S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }), ...(car && { parked: k }) }; if (k === 'sheikh') sheikh = null; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-COST[k], $('chip'));
+  const box = PLOT[k] || BOX[file(k)], at = box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : 950; if (fit.pans) $('world').scrollTo({ left: at / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
+  const named = wares.find(w => w.k === k).name;
+  say({ cliff: '<b>The cliffs have a waterfall.</b> Look for the rainbow in fine weather.', pond: '<b>The fountain is running.</b>', trees: '<b>The redwoods have grown.</b>', hills: '<b>There’s a castle on the hill.</b> Its windows light up at night.', house: '<b>The wisteria is in flower.</b>', sheikh: `<b>He’s on his way.</b> ${owned().some(eagle) ? 'Watch for your eagle flying to his glove.' : 'When an eagle lives in your landscape, it will fly to his glove.'}`, roof: '<b>Your words are up in lights.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}` }[k] || `<b>The ${named} is parked beside the cottage.</b>`);
 }
 $('openStore').onclick = () => { store(); sheet('store'); };
 
 /* ---------- visiting another player's landscape: look and listen only ----------
    A leaderboard row carries land: which birds are there, which are alive, what was bought, and the bird chosen for the feeder, such as "f3a.810.mdc.robin".
+   The third part has a letter for each thing on show (LETTERS) and a number for each radioactive badge.
    The first two are bits in the order of ORDER, four birds to a character, so new birds may only ever be added at its end. */
 const bits = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 4) o += [0, 1, 2, 3].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0).toString(16); return o; };
-const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${p.car ? 'c' : ''}${guestOf(s) && '.' + guestOf(s)}`; };
+const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's' };
+const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}`; };
 function unland(t, roof) { // null if there is nothing to visit
-  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([mfdc]{0,4})(?:\.([a-z]{1,30}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
+  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([a-z1-5]{0,20})(?:\.([a-z]{1,30}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
   ORDER.forEach((id, i) => { if (has(m[1], i)) b[id] = { own: true, alive: !!has(m[2], i) }; }); const f = k => m[3].includes(k), r = roofText(typeof roof === 'string' ? roof : '');
-  return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', car: f('c') } };
+  return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', ...Object.fromEntries(Object.keys(LETTERS).filter(k => f(LETTERS[k])).map(k => [k, true])) }, sets: Object.fromEntries([1, 2, 3, 4, 5].filter(n => f(n)).map(n => [n, true])) };
 }
 function visitTo(r) { // r is a leaderboard row, or null to come home
-  visit = r && r.land; watching = diner = landing = settling = leaving = null; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
+  visit = r && r.land; watching = diner = landing = settling = leaving = sheikh = null; hawk = ''; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
   $('hud').hidden = $('tray').hidden = !!visit; $('visit').hidden = !visit; weather(true); hud(); dirty = true; if (!visit) { prizeSoon(); return welcome(); }
-  const n = Object.keys(visit.b).length; $('vBadge').innerHTML = badge(r.tier) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
+  const n = Object.keys(visit.b).length; $('vBadge').innerHTML = stack(r.tier, r.land.sets) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
   $('world').scrollLeft = (fit.w - innerWidth) / 2; $('vBack').focus({ preventScroll: true });
 }
 $('vBack').onclick = () => { visitTo(null); $('openBoard').click(); };
@@ -797,7 +896,7 @@ function birdList() {
   }));
 }
 $('openBirds').onclick = () => { birdList(); sheet('birds'); };
-function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = null; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
+function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key, ...(S.sets && { sets: S.sets }) }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = sheikh = null; hawk = ''; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
 const menu = sure => { $('menuMain').hidden = sure; $('menuSure').hidden = !sure; sheet('menu'); (sure ? $('keep') : $('menuMain').querySelector('.go')).focus({ preventScroll: true }); };
 $('openMenu').onclick = $('keep').onclick = () => menu(false);
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).click());
@@ -827,6 +926,18 @@ const ART = [
   `<g class="rays"><polygon points="${star(24, 25, 24, 13, 12)}" fill="#ffe27a"/></g><circle cx="24" cy="27" r="16.5" fill="#1257a6" stroke="url(#bGold)" stroke-width="4"/><path d="M12 21L9 6l8 6 7-10 7 10 8-6-3 15z" fill="url(#bGold)" stroke="#8a5a08" stroke-width="1.4"/><circle cx="24" cy="14" r="2.8" fill="#e8315b"/><circle cx="16" cy="16" r="1.8" fill="#35d0c0"/><circle cx="32" cy="16" r="1.8" fill="#35d0c0"/><path d="M13 31q2-6 9-6 5 0 8 3l7 5-8 1q-3 5-9 4-5-1-7-7z" fill="#18b6c9"/><path d="M15 34q5 5 13 2l-2-3q-6 0-11 1z" fill="#ff8a2a"/><path d="M13 31L3 31l10 2z" fill="#0d1b2a"/><circle cx="17.500" cy="29.500" r="1.300" fill="#06121f"/><g class="glint" fill="#fff"><path d="M38 6l1.500 4.500L44 12l-4.500 1.500L38 18l-1.500-4.500L32 12l4.500-1.500z"/><path d="M8 36l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></g>`
 ];
 const badge = n => `<svg class="badge b${n}" viewBox="0 0 48 48" role="img" aria-label="${BADGES[n - 1]}"><title>${BADGES[n - 1]}: can use tier ${n}</title>${ART[n - 1]}</svg>`;
+
+// Radioactive badges: one for each tier whose every bird has lived in the landscape. They sit close round the current badge, tiers 4 and 5 above and 1 to 3 below.
+const trefoil = (x, y, r, on, off) => { const w = a => { const p = (q, b) => `${(x + q * Math.sin(b)).toFixed(2)} ${(y - q * Math.cos(b)).toFixed(2)}`, a0 = a - Math.PI / 6, a1 = a + Math.PI / 6, i = r * .30, o = r * .86; return `M${p(i, a0)}L${p(o, a0)}A${o} ${o} 0 0 1 ${p(o, a1)}L${p(i, a1)}A${i} ${i} 0 0 0 ${p(i, a0)}z`; }; return `<circle cx="${x}" cy="${y}" r="${r}" fill="${on}"/><path d="${[1, 3, 5].map(k => w(k * Math.PI / 3 + Math.PI / 3)).join('')}" fill="${off}"/><circle cx="${x}" cy="${y}" r="${r * .19}" fill="${off}"/>`; };
+const halo = (c, r = 23) => `<circle class="pulse" cx="24" cy="24" r="${r}" fill="${c}" opacity=".30"/>`, motes = (c, L) => `<g class="spin" fill="${c}">${L.map(([a, r, s]) => `<circle cx="${(24 + r * Math.cos(a)).toFixed(1)}" cy="${(24 + r * Math.sin(a)).toFixed(1)}" r="${s}"/>`).join('')}</g>`;
+const RAD = [
+  { g: '#9dff2e', name: 'Glowing bottle cap', art: `${halo('#8dff1f')}<g transform="rotate(-9 24 25)"><polygon points="${star(24, 25, 18.5, 15.6, 15)}" fill="#2f3d14" stroke="#b6ff3c" stroke-width="1.5"/><circle cx="24" cy="25" r="12.6" fill="#1b260b" stroke="#6fae1c" stroke-width="1.1"/><path class="hot" d="M9 20l5 2 1 4M37 15l-4 3-1 3M35 36l-3-3M13 36l3-3" stroke="#d9ff7a" stroke-width="1.3" fill="none"/></g><g class="hot">${trefoil(24, 25, 9.6, '#c8ff3d', '#1a2608')}</g><path d="M13 38q1 7 2.600 7t2.200-5q3 1.500 6 1.500l1 5q1.400 2.500 2.600 0l.6-5.400q4-1 6-3" fill="#a5f52a" stroke="#4d7d0c" stroke-width=".8"/><circle class="drip" cx="15.600" cy="45.500" r="1.500" fill="#b9ff45"/><circle cx="33" cy="13" r="1.700" fill="#d9ff7a"/><circle cx="37" cy="10" r="1" fill="#d9ff7a"/>` },
+  { g: '#3dff6e', name: 'Mutant leaf', art: `${halo('#2bff62')}<circle cx="24" cy="24" r="18.5" fill="#3a2a16" stroke="#59ff85" stroke-width="2.2"/><circle cx="24" cy="24" r="14.2" fill="#121c10" stroke="#2c8a46" stroke-width="1.2" stroke-dasharray="4 2.2"/><path d="M24 6q-11 9-9.500 19 1 9 9.500 14 8.500-5 9.500-14 1.500-10-9.500-19z" fill="#36e85f" stroke="#b9ffca" stroke-width="1.3"/><path class="hot" d="M24 10v31M24 16l-5-3.500M24 16l5-3.500M24 36l-5-3M24 36l5-3" stroke="#eaffef" stroke-width="1.4" fill="none"/><g class="hot">${trefoil(24, 25, 8, '#e4ff54', '#0d2a14')}</g>${motes('#a9ffbe', [[.4, 21.5, 1.2], [2.5, 22, .9], [4.4, 21.5, 1.4]])}` },
+  { g: '#2ef2ff', name: 'Reactor feather', art: `${halo('#26eaff')}<path d="M15 30l-5 15 7-3 4 5 4-14M33 30l5 15-7-3-4 5-4-14" fill="#0b5a66" stroke="#4ff4ff" stroke-width="1"/><polygon points="${star(24, 22, 19.5, 16.6, 12)}" fill="#26343c" stroke="#7ff8ff" stroke-width="1.5"/><circle cx="24" cy="22" r="13.200" fill="#0c1a20" stroke="#2fb9c6" stroke-width="1.2"/><g class="hot">${trefoil(24, 22, 10.800, '#38e9f5', '#0b2229')}</g><path d="M33 8q-16 3-15.500 20.500 13-1 15.500-20.500z" fill="#e8feff" stroke="#0a4a55" stroke-width="1.2"/><path d="M14.500 33L31 11.500M19.500 26l-.3-6M22.500 22l-.2-6M22 23l6-.5M25.500 18.500l5.500-.5" stroke="#149aa8" stroke-width="1.200" fill="none"/>${motes('#c9fcff', [[1.2, 22.5, 1.1], [3.4, 22, 1.4], [5.5, 22.5, .9]])}` },
+  { g: '#ffe52e', name: 'Atomic wings', art: `${halo('#ffe01f', 22)}<path d="M22 24Q10 8 1 14q2 5 6 6-3 0-4 2 3 5 8 5-2 1-2 3 6 4 14 0zM26 24Q38 8 47 14q-2 5-6 6 3 0 4 2-3 5-8 5 2 1 2 3-6 4-14 0z" fill="#3b3205" stroke="#ffee58" stroke-width="1.500"/><path class="hot" d="M4 15.500q8-1 15 8M7 22q6-1 11 3M12 28q4-1 7-1M44 15.500q-8-1-15 8M41 22q-6-1-11 3M36 28q-4-1-7-1" stroke="#fff59a" stroke-width="1.300" fill="none"/><circle cx="24" cy="25" r="13.500" fill="#1d1903" stroke="#fff06a" stroke-width="1.800"/><g class="hot">${trefoil(24, 25, 11.200, '#ffe81f', '#1d1903')}</g><g fill="none" stroke="#fff7b0" stroke-width=".9" opacity=".9"><ellipse class="spin" cx="24" cy="25" rx="19" ry="6"/></g>${motes('#fffbd0', [[.8, 20, 1.300], [3.900, 20, 1.300]])}` },
+  { g: '#55ff9c', name: 'Nuclear kingfisher crown', art: `<g class="spin"><polygon points="${star(24, 24, 25, 13, 12)}" fill="#62ff9f" opacity=".85"/></g><circle cx="24" cy="27" r="17" fill="#06231f" stroke="#7dffb4" stroke-width="3"/><path d="M12 21L9 6l8 6 7-10 7 10 8-6-3 15z" fill="#0f3b24" stroke="#a8ffcb" stroke-width="1.700"/><g class="hot">${trefoil(24, 14.500, 4.800, '#eaff3f', '#0f3b24')}</g><circle class="hot" cx="9" cy="6" r="1.700" fill="#ff4df0"/><circle class="hot" cx="39" cy="6" r="1.700" fill="#ff4df0"/><circle class="hot" cx="24" cy="2.300" r="1.900" fill="#ff4df0"/><path d="M13 31q2-6 9-6 5 0 8 3l7 5-8 1q-3 5-9 4-5-1-7-7z" fill="#19f0e0"/><path d="M15 34q5 5 13 2l-2-3q-6 0-11 1z" fill="#ff9b2a"/><path d="M13 31L3 31l10 2z" fill="#d9fff2"/><path class="hot" d="M22 27q5 1 9 5M19 28q5 2 8 5" stroke="#eafffb" stroke-width="1.100" fill="none"/><circle cx="17.500" cy="29.500" r="1.600" fill="#ff4df0"/><path d="M12 41q3 3 5 3l.6 3q1 1.500 2 0l.4-2.400q4 .8 8-.2l.8 2.600q1.200 1.400 2 0l.2-3.800q3-1.200 5-3.200" fill="#62ff9f" opacity=".95"/>` }];
+const radbadge = n => `<svg class="badge rad" style="--g:${RAD[n - 1].g}" viewBox="0 0 48 48" role="img" aria-label="${RAD[n - 1].name}"><title>${RAD[n - 1].name}: every tier ${n} bird collected</title>${RAD[n - 1].art}</svg>`;
+const stack = (b, sets) => { const r = [1, 2, 3, 4, 5].filter(n => sets?.[n]); if (!r.length) return badge(b); const ring = (L, up) => L.filter(n => r.includes(n)).map((n, i, A) => { const a = (i - (A.length - 1) / 2) * (up ? 35 : 38) * Math.PI / 180, R = up ? 27.5 : 26; return `<i style="--g:${RAD[n - 1].g};transform:translate(${(R * Math.sin(a)).toFixed(1)}px,${((up ? -R : R) * Math.cos(a)).toFixed(1)}px)">${radbadge(n)}</i>`; }).join(''); return `<div class="stack">${badge(b)}${ring([4, 5], 1)}${ring([1, 2, 3])}</div>`; };
 
 // A special emblem for one name only.
 const EMBLEM = `<svg class="badge emblem" viewBox="0 0 48 48" role="img" aria-label="Legend emblem"><title>Legend</title><polygon points="${star(24, 24, 23.5, 16.5, 10)}" fill="#7d0f14" stroke="#2a0507" stroke-width="1"/><polygon points="${star(24, 24, 20, 15.5, 10)}" fill="#17110c" stroke="url(#bGold)" stroke-width="1.6"/><path d="M15 23Q6 21 1 10q1 14 10 20-4 0-6-2 4 8 12 7zM33 23q9-2 14-13-1 14-10 20 4 0 6-2-4 8-12 7z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1"/><path d="M24 9c-8 0-12.500 5.500-12.500 12 0 4.500 2 7 4.500 8.500l.8 5.500h14.400l.8-5.500c2.500-1.500 4.500-4 4.500-8.500 0-6.500-4.500-12-12.500-12z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1.3"/><path d="M14.500 20.500q4.500-2 7.500 1.500 0 5.500-4 5.500-3.800 0-3.500-7zM33.500 20.500q-4.500-2-7.500 1.500 0 5.500 4 5.500 3.800 0 3.500-7z" fill="#17110c"/><circle class="glint" cx="18.500" cy="23.700" r="1.500" fill="#ff3b2f"/><circle class="glint" cx="29.500" cy="23.700" r="1.500" fill="#ff3b2f"/><path d="M24 26.500l-1.800 3.800h3.600z" fill="#17110c"/><path d="M20 35v-3.500M22.700 35v-3.500M25.300 35v-3.500M28 35v-3.500" stroke="#6b4304" stroke-width="1.200"/><path d="M17 11l1-7 3.500 4L24 2l2.500 6L30 4l1 7q-7-3.500-14 0z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1"/><circle cx="24" cy="7.500" r="1.500" fill="#ff3b2f"/></svg>`;
@@ -888,10 +999,10 @@ $('openBoard').onclick = async () => {
   const me = S.key ? shared ? (await place(S.key)).player : S.key : ''; if (!shared) for (const [k, s] of Object.entries(read(GAMES, {}))) if (ok(s)) add(k, row(s)); if (S.key) add(me, row(S), true);
   const L = Object.values(all).sort((a, b) => b.birds - a.birds || b.seeds - a.seeds || a.t - b.t), pos = L.findIndex(r => r.me), show = L.slice(0, 100); if (pos >= 100) show.push(L[pos]);
   $('ranks').replaceChildren(...show.map(r => { const tr = document.createElement('tr'), td = (t, c) => { const e = document.createElement('td'); e.textContent = t; if (c) e.className = c; tr.append(e); return e; }; if (r.me) tr.className = 'me';
-    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = badge(r.tier); s.textContent = r.name + (r.me ? ' (you)' : ''); w.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.append(b); } latest(td('', 'l'), r.bird); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
+    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = stack(r.tier, r.land?.sets); s.textContent = r.name + (r.me ? ' (you)' : ''); w.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.append(b); } latest(td('', 'l'), r.bird); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
   $('boardMsg').textContent = !L.length ? 'Nobody has played yet.' : shared ? 'Ranked by birds in the landscape, then by seeds.' + (canSave === false ? ' Only you can see your own row, because your progress is saved in this browser.' : '') : 'Ranked by birds in the landscape, then by seeds. This shows only the games on this device.';
 };
-$('medals').innerHTML = BADGES.map((n, i) => `<li>${badge(i + 1)}<span><b>${n}</b><small>Tier ${i + 1}: ${TIERS[i].name}</small></span></li>`).join('');
+$('medals').innerHTML = BADGES.map((n, i) => `<li>${badge(i + 1)}<span><b>${n}</b><small>Tier ${i + 1}: ${TIERS[i].name}</small></span></li>`).join('') + `<li class="sub"><b>Radioactive badges</b><small>Collect every bird in a tier to win its badge. It stays for good.</small></li>` + RAD.map((r, i) => `<li>${radbadge(i + 1)}<span><b>${r.name}</b><small>All ${SIZE[i]} birds in tier ${i + 1}</small></span></li>`).join('');
 $('openCredits').onclick = () => {
   const line = (n, what, p) => { const li = document.createElement('li'), a = document.createElement('a'); li.textContent = `${cap(n)}, ${what}: ${p.by}, `; a.href = p.page; a.textContent = p.lic; li.append(a); return li; };
   $('creditList').replaceChildren(...ORDER.flatMap(id => [...(SOUNDS[id] ? [line(BIRDS[id].name, 'sound', SOUNDS[id])] : []), ...(PHOTOS[id] || []).map((p, i) => line(BIRDS[id].name, `photo ${i + 1}`, p))])); sheet('credits');
