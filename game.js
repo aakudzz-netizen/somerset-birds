@@ -659,12 +659,12 @@ async function quizAnswer(right, btn) {
 
 /* ---------- betting on bird calls ----------
    Pressing the person in the chair, or the sheikh, opens a bet. The player hears one bird from the landscape and picks it
-   from all the birds there that have a recording. The more of them there are, the more the right one pays: their number / SHARE.
+   from all the birds there that have a recording. The right one pays back PAYS times the bet, by the highest tier the player can use.
    S.wager = { n, who, id, pays, birds: [ids to pick from] } is a bet not answered yet. The stake is already paid and the bet waits,
    so leaving, closing the page or selling birds changes nothing. Bets don't touch the streak, the weather or a bird's history. */
-const LIMIT = { m: 250, f: 250, sheikh: 1000 }, SHARE = 5, FEWEST = 6, FULL = 999999999999; // with fewer birds a right answer would win nothing. FULL: the most seeds a bet can leave you with
+const LIMIT = { m: 250, f: 250, sheikh: 1000 }, PAYS = [1.5, 2, 3, 4, 6], FEWEST = 6, FULL = 999999999999; // FEWEST: with only a few birds to pick from, a bet would be too easy. FULL: the most seeds a bet can leave you with
 const callers = () => owned().filter(Sound.has).sort((a, b) => BIRDS[a].name.localeCompare(BIRDS[b].name)), topBet = who => Math.min(LIMIT[who], S.seeds);
-const payout = (n, pays) => Math.round(n * pays), WHO = { m: 'the birdwatcher', f: 'the birdwatcher', sheikh: 'the sheikh' }, aName = id => `${/^[aeio]/i.test(BIRDS[id].name) ? 'an' : 'a'} ${BIRDS[id].name}`;
+const payout = (n, pays) => Math.round(n * pays), odds = () => PAYS[rank(S) - 1], WHO = { m: 'the birdwatcher', f: 'the birdwatcher', sheikh: 'the sheikh' }, aName = id => `${/^[aeio]/i.test(BIRDS[id].name) ? 'an' : 'a'} ${BIRDS[id].name}`;
 const waiting = () => { const w = S.wager; return w && w.pays > 0 && Sound.has(w.id) && Array.isArray(w.birds) && w.birds.includes(w.id) && w.birds.every(i => BIRDS[i]) ? w : null; };
 let bettor = 'm', guess = null; // guess: { w, chosen, photos, done } while the birds are on screen
 function betHit(who) { // the button over a person in the landscape
@@ -676,12 +676,12 @@ function betCard(who) {
   if (busy || S.over || visit) return; bettor = who; let back = 0;
   if (S.wager && !waiting()) { back = Number.isInteger(S.wager.n) && S.wager.n > 0 ? S.wager.n : 0; S.wager = null; S.seeds += back; shown = S.seeds; save(); } // a bet made under older rules is handed back
   const w = waiting(), top = topBet(who), N = callers().length, can = !w && N >= FEWEST && top > 0; $('betTitle').textContent = `Bet with ${WHO[who]}`;
-  $('betText').textContent = w ? `You have a bet of ${seedsText(w.n)} waiting to be answered.` : N < FEWEST ? `You need ${FEWEST} birds with a recorded call in your landscape before you can bet. You have ${N}.` : !top ? 'You have no seeds to bet.' : `You’ll hear one of your birds. Pick it from the ${N} in your landscape that have a recorded call. The right bird pays back ${N / SHARE} times your bet, and more birds make that higher. The wrong one loses it. There are no hints and no skipping. The most you can bet here is ${seedsText(LIMIT[who])}.`;
+  $('betText').textContent = w ? `You have a bet of ${seedsText(w.n)} waiting to be answered.` : N < FEWEST ? `You need ${FEWEST} birds with a recorded call in your landscape before you can bet. You have ${N}.` : !top ? 'You have no seeds to bet.' : `You’ll hear one of your birds. Pick it from the ${N} in your landscape that have a recorded call. The right bird pays back ${odds()} times your bet${rank(S) < 5 ? `, and ${PAYS[rank(S)]} times once tier ${rank(S) + 1} is open` : ''}. The wrong one loses it. There are no hints and no skipping. The most you can bet here is ${seedsText(LIMIT[who])}.`;
   $('betPurse').textContent = `${back ? `The rules have changed, so your old bet of ${seedsText(back)} was handed back. ` : ''}You have ${seedsText(S.seeds)}.`; $('betForm').hidden = !can; $('betOn').hidden = !w; $('betMsg').textContent = ''; $('betIn').max = top; $('betIn').value = Math.min(top, 10);
   $('betQuick').replaceChildren(...[...new Set([10, 50, 100, 250, LIMIT[who]].filter(n => n < top).concat(top))].map(n => { const b = document.createElement('button'); b.type = 'button'; b.className = 'plain'; b.textContent = n === S.seeds ? `All ${n.toLocaleString('en-GB')}` : n.toLocaleString('en-GB'); b.dataset.n = n; b.onclick = () => { $('betIn').value = n; $('betMsg').textContent = ''; promise(); }; return b; }));
   promise(); sheet('bet');
 }
-function promise() { const n = Number($('betIn').value); $('betWin').textContent = Number.isInteger(n) && n > 0 && n <= topBet(bettor) ? `The right bird pays you back ${seedsText(payout(n, callers().length / SHARE))}.` : ''; }
+function promise() { const n = Number($('betIn').value); $('betWin').textContent = Number.isInteger(n) && n > 0 && n <= topBet(bettor) ? `The right bird pays you back ${seedsText(payout(n, odds()))}.` : ''; }
 $('betIn').oninput = () => { $('betMsg').textContent = ''; promise(); };
 $('betForm').onsubmit = e => {
   e.preventDefault(); const n = Number($('betIn').value), top = topBet(bettor);
@@ -691,7 +691,7 @@ $('betForm').onsubmit = e => {
 $('betOn').onclick = () => placeBet(0);
 async function placeBet(n) { // the call is loaded before any seeds are taken. 0 carries on with the bet that is waiting
   if (busy || S.over || visit) return; const old = waiting(), birds = callers(); if (!n && !old || n && (old || n > topBet(bettor) || birds.length < FEWEST)) return;
-  const key = S.key, w = old || { n, who: bettor, id: pick(birds.filter(i => i !== last)), pays: birds.length / SHARE, birds };
+  const key = S.key, w = old || { n, who: bettor, id: pick(birds.filter(i => i !== last)), pays: odds(), birds };
   busy = true; $('betMsg').textContent = 'Getting the call ready'; let ready = false; try { await Sound.bytes(w.id); ready = true; } catch {} busy = false;
   if (S.key !== key || $('bet').hidden) return; if (!ready) { $('betMsg').textContent = 'The call didn’t load, so no seeds were taken. Check your connection, then try again.'; return; }
   if (!Sound.on.fx) $('snd-fx').click(); // a bet can't be answered in silence
