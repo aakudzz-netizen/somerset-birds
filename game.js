@@ -181,7 +181,7 @@ const act = (id, m, delay = 0) => { if (!still.matches) acts[id] = { m, t0: perf
 const fc = $('flock').getContext('2d'); let guest = null, nextAct = 0, lastDraw = 0;
 function drawWorld(now) {
   fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own), pose_ = who ? watcher(now, here) : 0; const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
-  const car = parked(s), man = s.sheikh ? stroll(now, here) : null, back = man && man.y < 668; flow(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); // up the hills and in the field he is behind the car
+  const car = parked(s), man = s.sheikh ? stroll(now, here) : null, _ = man && followSheikh(), back = man && man.y < 668; flow(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); // up the hills and in the field he is behind the car
   const flock = (from, to) => { for (const id of ORDER) {
     const w = BIRDS[id].at; if (w[1] <= from || w[1] > to || diner?.id === id || guest === id || leaving?.id === id || hawk === id) continue; const b = view().b[id] || {}; if (!b.own) continue;
     const a = landing?.id === id ? landed(now, w) : null; if (a) { paint(fc, id, w[0] + a.x, w[1] + a.y, w[2], w[3], a.p); continue; }
@@ -247,7 +247,7 @@ function hud() {
     b.onclick = () => { Sound.bird(id); say(`<b>${cap(BIRDS[id].name)}.</b> ${visit ? BIRDS[id].fact + ' ' : ''}${BIRDS[id].more}`); if (view().b[id]?.alive && diner?.id !== id && hawk !== id) act(id, pick(['flap', 'feed'])); };
     return b;
   };
-  $('hits').replaceChildren(...here.filter(id => id !== guest).map(hit));
+  $('hits').replaceChildren(...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).map(hit)); followSheikh();
   if (s.feeder && !visit) { const b = document.createElement('button'); b.id = 'feederHit'; b.setAttribute('aria-label', 'Bird feeder: choose which bird stays here'); b.title = 'Choose a bird for the feeder'; b.onclick = () => { if (guest) Sound.bird(guest); feederCard(); }; $('hits').append(b); } else if (guest) $('hits').append(hit(guest));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), can = open && S.seeds >= t.look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
@@ -272,7 +272,7 @@ const say = html => { $('toast').innerHTML = html; }; // only ever our own text
 const GLOOM = ['', '<b>Night has fallen.</b> A right answer brings back the sun.', '<b>It’s dark and raining.</b> Each right answer clears the weather a little.', '<b>A storm has hit.</b> Each right answer calms it a little.', '<b>The land has dried up.</b> Each right answer helps it recover.', '<b>Everything is burning.</b> One more wrong answer ends the game, and a right one puts the fire out.'];
 function welcome() {
   const n = owned().length, N = ORDER.length;
-  say(S.mood ? GLOOM[S.mood] : !n ? 'Something is moving in the hedge. What will you look through?' : alive().length === N ? `<b>You’ve brought all ${N} birds to life.</b> Keep looking so you don’t forget them.` : n === N ? `<b>All ${N} birds have moved in.</b> Write a bird’s name to bring it to life.` : 'What will you look through?');
+  say(S.mood ? GLOOM[S.mood] : waiting() ? `<b>Your bet of ${seedsText(waiting().n)} is waiting.</b> Press ${WHO[waiting().who] || 'the birdwatcher'} to answer it.` : !n ? 'Something is moving in the hedge. What will you look through?' : alive().length === N ? `<b>You’ve brought all ${N} birds to life.</b> Keep looking so you don’t forget them.` : n === N ? `<b>All ${N} birds have moved in.</b> Write a bird’s name to bring it to life.` : 'What will you look through?');
 }
 
 /* ---------- choosing the next bird ---------- */
@@ -329,7 +329,7 @@ function setPhoto(i) {
   const L = PHOTOS[cur.id] || []; photoAt = i; const p = L[i];
   $('photo').hidden = !p; $('credit').hidden = !p; $('bird').hidden = !!p; $('bg').hidden = !!p;
   if (p) { const id = cur.id, now = () => cur?.id === id && photoAt === i; $('photo').removeAttribute('src'); album(id).then(u => { if (now()) $('photo').src = u[i]; }, () => { if (now()) { setPhoto(-1); $('real').textContent = 'Photo didn’t load. Try again'; } }); $('photo').style.objectPosition = p.pos || ''; const c = $('credit'); c.textContent = `Photo: ${p.by}, `; const a = document.createElement('a'); a.href = p.page; a.textContent = p.lic; c.append(a); }
-  for (const b of [$('real'), $('real2')]) { b.hidden = !L.length || cur.mode === 'quiz'; b.innerHTML = (i < 0 ? 'Show real photo' : i < L.length - 1 ? 'Next photo' : 'Back to the painting') + ' <span class="key" aria-hidden="true">→</span>'; }
+  for (const b of [$('real'), $('real2')]) { b.hidden = !L.length || cur.mode !== 'learn'; b.innerHTML = (i < 0 ? 'Show real photo' : i < L.length - 1 ? 'Next photo' : 'Back to the painting') + ' <span class="key" aria-hidden="true">→</span>'; }
 }
 const turnPhoto = by => { const n = (PHOTOS[cur.id] || []).length + 1; if (n > 1) setPhoto((photoAt + 1 + by + n) % n - 1); };
 function noise(id) { // the bird's call: a button, and the credit for the recording
@@ -370,7 +370,7 @@ function ask(id, mode, kind) {
   $('ask1').textContent = kind === 'type' ? 'What’s this bird called?' : 'Which bird is this?';
   $('hint').hidden = mode === 'quiz'; $('hint').disabled = false; $('hint').innerHTML = `${times() > 1 ? 'Hint, ends your streak' : 'Hint'} <span class="key" aria-hidden="true">H</span>`;
   $('opts').hidden = kind === 'type'; $('type').hidden = $('check').hidden = kind !== 'type'; $('skip').hidden = kind !== 'type' || mode === 'quiz';
-  $('scope').classList.remove('nine');
+  $('scope').classList.remove('nine', 'calls'); $('sure').hidden = true;
   if (kind === 'pick') choices([d.name, ...shuffle([...d.like]).slice(0, 3)]);
   else { $('guess').value = ''; slots(); }
   hud(); lens(id); noise(id); Sound.hush();
@@ -479,7 +479,7 @@ function finish(right, news, crisis) {
   const sell = right && cur.kind === 'pick' && !b.own, can = S.seeds >= t.buy; $('buy').hidden = !sell; $('buy').disabled = !can;
   $('buyText').textContent = (can ? `${seedsText(t.buy)}, leaves you ${S.seeds - t.buy}` : `${seedsText(t.buy)}, you have ${S.seeds}`) + (prizeFor(id) ? `. Wins you ${seedsText(prizeFor(id))}!` : '');
   $('homeText').textContent = crisis ? 'See what’s happening' : 'Choose what to look through';
-  $('next').hidden = crisis; $('next').disabled = S.seeds < now.look; $('nextText').textContent = `${S.use > 3 ? 'Same camera' : 'Same binoculars'}, ${now.look ? seedsText(now.look) : 'free'}`;
+  $('nextName').textContent = 'Next bird'; $('next').hidden = crisis; $('next').disabled = S.seeds < now.look; $('nextText').textContent = `${S.use > 3 ? 'Same camera' : 'Same binoculars'}, ${now.look ? seedsText(now.look) : 'free'}`;
   $('back').focus({ preventScroll: true });
 }
 $('buy').onclick = async () => {
@@ -497,7 +497,7 @@ async function turn(tier) {
   S.open = id; save(); ask(id, 'learn', b.own ? 'type' : 'pick');
   await reveal(id, first); if (cur?.id === id && !cur.lock) Sound.bird(id); if (cur?.kind === 'type' && matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true });
 }
-$('next').onclick = () => turn(S.use); $('back').onclick = () => home();
+$('next').onclick = () => { if (!cur?.bet) return turn(S.use); const { who } = cur.bet; home(); betCard(who); }; $('back').onclick = () => home();
 function home() { Sound.hush(); runId++; busy = false; const id = cur?.id; cur = null; quiz = null; guest = null; $('scope').hidden = true; $('dock').hidden = false; dirty = true; hud(); welcome(); weather(); if (id) pan(id, true); prizeSoon(); if (S.over) setTimeout(gameOver, still.matches ? 600 : 3200); }
 $('leave').onclick = home;
 
@@ -657,6 +657,64 @@ async function quizAnswer(right, btn) {
   if (z.lives) quizNext(); else { const n = z.score; home(); quizCard(n); }
 }
 
+/* ---------- betting on bird calls ----------
+   Pressing the person in the chair, or the sheikh, opens a bet. The stake is paid when the bet is made, and the right call pays back twice as much.
+   S.wager = { n, who, id, calls: [two ids] } is a bet not answered yet. It waits, so leaving or closing the page neither dodges nor loses it.
+   Bets don't touch the streak, the weather or a bird's history. */
+const LIMIT = 250, topBet = who => who === 'sheikh' ? S.seeds : Math.min(LIMIT, S.seeds); // the sheikh takes any bet
+const callers = () => owned().filter(Sound.has), WHO = { m: 'the birdwatcher', f: 'the birdwatcher', sheikh: 'the sheikh' };
+const waiting = () => { const w = S.wager; return w && BIRDS[w.id] && Array.isArray(w.calls) && w.calls.length === 2 && w.calls.includes(w.id) && w.calls.every(Sound.has) ? w : null; };
+let bettor = 'm';
+function betHit(who) { // the button over a person in the landscape
+  const b = document.createElement('button'), box = BOX.m; b.id = who === 'sheikh' ? 'sheikhHit' : 'sitHit'; b.className = 'person'; b.setAttribute('aria-label', `${cap(WHO[who])}: bet on a bird call`); b.title = 'Bet on a bird call'; b.onclick = () => betCard(who);
+  if (who !== 'sheikh') b.style.cssText = `left:${(box[0] + box[2] / 2) / 19.2}%;top:${(box[1] + box[3]) / 10.8}%;width:max(44px,${box[2] / 19.2}%);height:${box[3] / 10.8}%`; return b;
+}
+function followSheikh() { const b = $('sheikhHit'), w = sheikh; if (b && w?.h) b.style.cssText = `left:${(w.x / 19.2).toFixed(2)}%;top:${(w.y / 10.8).toFixed(2)}%;width:max(44px,${(w.h * .5 / 19.2).toFixed(2)}%);height:max(44px,${(w.h / 10.8).toFixed(2)}%)`; }
+function betCard(who) {
+  if (busy || S.over || visit) return; bettor = who; const w = waiting(), top = topBet(who), any = callers().length, can = !w && any && top > 0;
+  $('betTitle').textContent = `Bet with ${WHO[who]}`;
+  $('betText').textContent = w ? `You have a bet of ${seedsText(w.n)} waiting to be answered.` : !any ? 'You need a bird with a recorded call in your landscape before you can bet.' : !top ? 'You have no seeds to bet.' : `You’ll see one of your birds and hear two calls. Pick the right call to double your seeds. Pick the wrong one and you lose your bet. There are no hints and no skipping. ${who === 'sheikh' ? 'The sheikh takes a bet of any size.' : `The most you can bet here is ${seedsText(LIMIT)}.`}`;
+  $('betPurse').textContent = `You have ${seedsText(S.seeds)}.`; $('betForm').hidden = !can; $('betOn').hidden = !w; $('betMsg').textContent = ''; $('betIn').max = top; $('betIn').value = Math.min(top, 10);
+  $('betQuick').replaceChildren(...[...new Set([10, 50, 100, LIMIT].filter(n => n < top).concat(top))].map(n => { const b = document.createElement('button'); b.type = 'button'; b.className = 'plain'; b.textContent = n === S.seeds ? `All ${n.toLocaleString('en-GB')}` : n.toLocaleString('en-GB'); b.dataset.n = n; b.onclick = () => { $('betIn').value = n; $('betMsg').textContent = ''; }; return b; }));
+  sheet('bet');
+}
+$('betIn').oninput = () => { $('betMsg').textContent = ''; };
+$('betForm').onsubmit = e => {
+  e.preventDefault(); const n = Number($('betIn').value), top = topBet(bettor);
+  const m = !Number.isInteger(n) || n < 1 ? 'Type a whole number of seeds, 1 or more.' : n > S.seeds ? `You only have ${seedsText(S.seeds)}.` : n > top ? `The most you can bet here is ${seedsText(LIMIT)}.` : '';
+  if (m) { $('betMsg').textContent = m; $('betIn').focus(); return; } placeBet(n);
+};
+$('betOn').onclick = () => placeBet(0);
+async function placeBet(n) { // the pictures and both calls are loaded before any seeds are taken. 0 carries on with the bet that is waiting
+  if (busy || S.over || visit) return; const old = waiting(); if (!n && !old || n && (old || n > topBet(bettor))) return; const all = callers(), some = all.length > 1 ? all.filter(i => i !== last) : all;
+  const id = old ? old.id : pick(some), d = BIRDS[id], rest = ORDER.filter(i => i !== id && Sound.has(i) && !d.like.includes(BIRDS[i].name)), near = rest.filter(i => BIRDS[i].tier === d.tier); // look-alikes can sound alike too, so they are left out
+  const w = old || { n, who: bettor, id, calls: shuffle([id, pick(near.length ? near : rest)]) }, key = S.key;
+  busy = true; $('betMsg').textContent = 'Getting the calls ready'; let ready = false; try { await Promise.all(w.calls.map(Sound.bytes)); ready = await fetched(id); } catch {} busy = false;
+  if (S.key !== key || $('bet').hidden) return; if (!ready) { $('betMsg').textContent = 'The calls didn’t load, so no seeds were taken. Check your connection, then try again.'; return; }
+  if (!Sound.on.fx) $('snd-fx').click(); // a bet can't be answered in silence
+  if (!old) { S.wager = w; change(-n, $('chip')); } sheet('', false); askBet(w); reveal(id, false);
+}
+function askBet(w) {
+  cur = { id: w.id, mode: 'bet', kind: 'call', bet: w, chosen: -1, given: new Set(), lock: false, live: B(w.id).alive, flip: false }; const s = $('scope').classList; s.remove('nine'); s.add('calls');
+  $('q').hidden = false; $('done').hidden = true; $('msg').textContent = ''; $('hintText').hidden = $('type').hidden = $('check').hidden = $('hint').hidden = $('skip').hidden = $('hist').hidden = true; $('opts').hidden = $('sure').hidden = false; $('sure').disabled = true; $('sure').textContent = 'Choose a call';
+  $('where').textContent = `Your bet: ${seedsText(w.n)}`; $('ask1').textContent = 'Which call does this bird make?'; hud(); lens(w.id); Sound.hush(); $('hear').hidden = $('hear2').hidden = $('scredit').hidden = true;
+  $('opts').replaceChildren(...w.calls.map((id, i) => { const e = document.createElement('button'); e.dataset.id = id; e.setAttribute('aria-pressed', 'false'); e.innerHTML = `<span class="key" aria-hidden="true">${i + 1}</span><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 3l14 8-14 8z" fill="currentColor"/></svg><span>Call ${i + 1}</span>`; e.onclick = () => tryCall(i); return e; }));
+  if (photoFirst && (PHOTOS[w.id] || []).length) setPhoto(Math.floor(Math.random() * PHOTOS[w.id].length));
+}
+async function tryCall(i) { // plays a call and picks it; nothing is settled until the button below is pressed
+  if (busy || !cur?.bet || cur.lock) return; const c = cur; c.chosen = i; [...$('opts').children].forEach((e, k) => { e.className = k === i ? 'on' : ''; e.setAttribute('aria-pressed', k === i); }); $('sure').disabled = false; $('sure').textContent = `Choose call ${i + 1}`; $('msg').textContent = '';
+  const run = c.tries = (c.tries || 0) + 1, ok = await Sound.bird(c.bet.calls[i]); if (!ok && cur === c && c.tries === run && !c.lock) $('msg').textContent = Sound.on.fx ? 'The call didn’t play. Press it again.' : 'Sounds are off. Turn them on in the menu; your bet will wait.';
+}
+$('sure').onclick = async () => {
+  if (busy || !cur?.bet || cur.lock || cur.chosen < 0) return; const c = cur, { n, id, calls, who } = c.bet, right = calls[c.chosen] === id, at = calls.indexOf(id), E = $('opts').children; c.lock = true; Sound.hush(); $('sure').disabled = true;
+  S.wager = null; last = id; E[c.chosen].className = 'no'; E[at].className = 'yes'; if (right) change(n * 2, E[at]); else { save(); Sound.seeds(-n, true); }
+  if (right && c.live) { c.happy = true; act(id, 'flap', 150); } await wait(right ? 900 : 1300); if (cur !== c) return;
+  $('q').hidden = $('sure').hidden = true; $('done').hidden = false; $('dName').textContent = right ? `You won ${seedsText(n)}` : `You lost ${seedsText(n)}`; $('dNews').hidden = false; $('dNews').className = right ? '' : 'bad';
+  $('dNews').textContent = `It’s a ${BIRDS[id].name}, and its call was number ${at + 1}. The other was a ${BIRDS[calls[1 - at]].name}.`; $('dFact').textContent = BIRDS[id].more; $('dStreak').hidden = $('streak').hidden = $('buy').hidden = true;
+  $('homeText').textContent = `You have ${seedsText(S.seeds)}`; $('next').hidden = false; $('next').disabled = !topBet(who); $('nextName').textContent = 'Bet again'; $('nextText').textContent = `With ${WHO[who]}`;
+  noise(id); const o = SOUNDS[calls[1 - at]], a = document.createElement('a'); a.href = o.page; a.textContent = o.lic; $('scredit').append(`. Other call: ${o.by}, `, a); Sound.bird(id); $('back').focus({ preventScroll: true });
+};
+
 /* ---------- the store: things that stand in the landscape ----------
    S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder,
    car: true (the Porsche), alfa, lexus, jimny, getz, m3: true, parked: which car is out, sheikh: true, and cliff, pond, trees, hills, house: true for each upgrade }.
@@ -812,9 +870,9 @@ const wares = [
   { k: 'hills', name: 'Mountains', text: 'A fairytale castle above its own little town, and crags and thick heather on the moor.' },
   { k: 'house', name: 'House', text: 'Wisteria in flower round the cottage, new thatch, shutters and lanterns.' },
   'People',
-  { k: 'sheikh', name: 'A sheikh', text: 'He walks all round your landscape. If an eagle lives there, it flies down to his glove to be fed.' },
-  { k: 'm', name: 'A man with binoculars', text: 'He sits in front of the cottage and watches your birds.' },
-  { k: 'f', name: 'A woman with binoculars', text: 'She sits in front of the cottage and watches your birds.' },
+  { k: 'sheikh', name: 'A sheikh', text: 'He walks all round your landscape. If an eagle lives there, it flies down to his glove to be fed. Press him to bet any number of seeds on a bird call.' },
+  { k: 'm', name: 'A man with binoculars', text: 'He sits in front of the cottage and watches your birds. Press him to bet up to 250 seeds on a bird call.' },
+  { k: 'f', name: 'A woman with binoculars', text: 'She sits in front of the cottage and watches your birds. Press her to bet up to 250 seeds on a bird call.' },
   'Cars',
   { k: 'car', name: 'Porsche', text: 'Bright red, low and fast.' },
   { k: 'm3', name: 'BMW M3', text: 'Deep blue, with a very big grille.' },
@@ -912,6 +970,7 @@ addEventListener('keydown', e => {
   const by = { arrowright: 1, arrowleft: -1 }[k]; if (by && !($('real').hidden && $('real2').hidden)) { e.preventDefault(); turnPhoto(by); return; }
   if (k === 'arrowdown' && !$('hear').hidden) { e.preventDefault(); $('hear').click(); return; }
   if (!$('done').hidden) { if (k === 'b' && !$('buy').hidden) $('buy').click(); if (k === 'n' && !$('next').hidden) $('next').click(); return; }
+  if (cur?.bet) { if (k === '1' || k === '2') tryCall(k - 1); else if (k === 'enter' && !e.target.closest?.('button')) $('sure').click(); return; }
   if ((cur?.kind === 'pick' || cur?.nine) && !$('q').hidden) { if (/^[1-9]$/.test(k)) $('opts').children[k - 1]?.click(); if (k === 'h' && !$('hint').hidden) $('hint').click(); }
 });
 
