@@ -27,7 +27,7 @@ const EXCUSES = [ // why you gave up. The news in them is from 2026, so change t
 ];
 const BigYear = G => {
   const { $, BIRDS, PHOTOS, Sound, still, cap, letters, far, shuffle } = G, root = $('year'), land = $('yLand'), bc = $('yBirds').getContext('2d'), N = 8;
-  const FLY = 5000, GAP = 1000, STAY = 15, LESS = 3, GRAVES = 5, HURRY = 5, OUT = 1700, RAISE = 300; // ms to fly in, ms between a landing and the next bird setting off, seconds to stay, seconds lost for a wrong name, graves that end it, red seconds, ms for a bird to leave, ms to raise the binoculars
+  const FLY = 5000, GAP = 2000, STAY = 20, LESS = 3, GRAVES = 5, HURRY = 5, OUT = 1700, RAISE = 300; // ms to fly in, ms between a landing and the next bird setting off, seconds to stay, seconds lost for a wrong name, graves that end it, red seconds, ms for a bird to leave, ms to raise the binoculars
   const MONTHS = ['March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February'], ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
   let Y = null, fit = { w: 0, h: 0 }, last = 0, bits = [], paintYear = null, place = null, spy = null, excuse = ''; // Y is the run: { tier, queue, n, at, birds, named, lost, wrong, clock, state }
 
