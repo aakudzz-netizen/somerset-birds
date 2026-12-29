@@ -211,7 +211,7 @@ function arrive(id) {
 const alive = () => ORDER.filter(id => B(id).own && B(id).alive);
 const living = () => ORDER.filter(i => view().b[i]?.own && view().b[i].alive); // in the landscape on screen, which may be another player's
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); if (year.on) { year.frame(now); return; }
   if (document.hidden || now - lastDraw < 32) return;
   const open = !$('scope').hidden;
   if (open) { if (cur) drawBird(now); }
@@ -242,7 +242,7 @@ function hud() {
   $('combo').hidden = times() === 1; $('combo').textContent = times() > 1 ? `${S.streak} in a row: ×${times()}` : '';
   $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
-  $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = stack(rank(S), S.sets) + emblem(S.name);
+  $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = stack(rank(S), S.sets, S.years || {}) + emblem(S.name);
   const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh']) if (k) prop(k).catch(() => {}); hang(); dressAll();
   const guest = guestOf(view()), hit = id => {
     const b = document.createElement('button'), w = guest === id ? [...TRAY, SMALL] : BIRDS[id].at; b.setAttribute('aria-label', cap(BIRDS[id].name));
@@ -256,6 +256,7 @@ function hud() {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), can = open && S.seeds >= t.look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
     b.innerHTML = `<img src="scenes/cut${k}.webp" alt=""><b><span class="key" aria-hidden="true">${k}</span>${t.name}</b><span class="had" aria-label="${homed(k)} of ${SIZE[i]} birds in the landscape"><strong>${homed(k)}</strong>/${SIZE[i]}</span><small>${!unlocked(k) ? `Needs ${NEED} in tier ${i}` : !birds ? 'Coming soon' : !t.look ? 'Free to use' : can ? seedsText(t.look) + ' a look' : 'Needs ' + seedsText(t.look)}</small>`;
     b.onclick = () => turn(k); const a = document.createElement('button'), out = baited(k), full = open && !prey(k).length; a.className = 'bait' + (out ? ' out' : ''); a.disabled = out || full || !open || S.seeds < baitCost(k);
+    if (full && year?.places[k]) { a.disabled = false; a.className = 'bait year'; a.textContent = 'A big year'; a.title = `A big year: name all ${birds} birds as the seasons go by`; a.onclick = () => bigYear(k); slot.append(b, a); return slot; } // every bird of the tier is here and alive
     a.innerHTML = `${bait(k)}<span>${out ? 'Bait is out' : full ? 'All are alive' : `Bait, ${seedsText(baitCost(k))}`}</span>`; a.title = `${BAIT[i]}: your next look finds a bird ${open && !away(k).length ? 'you haven’t brought to life' : 'that isn’t in your landscape'}`; a.onclick = () => buyBait(k); slot.append(b, a); return slot;
   }));
 }
@@ -277,6 +278,11 @@ function welcome() {
   const n = owned().length, N = ORDER.length;
   say(S.mood ? GLOOM[S.mood] : waiting() ? `<b>Your bet of ${seedsText(waiting().n)} is waiting.</b> Press ${WHO[waiting().who] || 'the birdwatcher'} to answer it.` : !n ? 'Something is moving in the hedge. What will you look through?' : alive().length === N ? `<b>You’ve brought all ${N} birds to life.</b> Keep looking so you don’t forget them.` : n === N ? `<b>All ${N} birds have moved in.</b> Write a bird’s name to bring it to life.` : 'What will you look through?');
 }
+
+/* ---------- a big year: see year.js. S.years[tier] is the most birds named in one, and it survives a restart ---------- */
+const year = BigYear({ $, BIRDS, PHOTOS, Sound, still, cap, shuffle, pick, paint, pose, act, REST, art, need, album, inTier, all: ORDER, letters: s => letters(s), far: (a, b) => far(a, b), above: (tier, n) => above(tier, n), best: k => S.years?.[k] || 0, record: (k, n) => { S.years = { ...S.years, [k]: n }; save(); }, home: () => home() });
+const ripe = k => unlocked(k) && inTier(k).length > 0 && inTier(k).every(i => B(i).own && B(i).alive);
+function bigYear(k) { if (busy || S.over || visit || !ripe(k)) return; Sound.hush(); year.start(k); }
 
 /* ---------- choosing the next bird ---------- */
 // Each bird has a level (know) and a turn when it is due again. Right answers without hints raise the level, so the
@@ -747,7 +753,7 @@ let duel = null, dare = null, here = {}, skew = null, met = 0, beating = false, 
 const DUELS = 'somerset-birds-duels'; let willing = read(DUELS, true) !== false; // set in the menu
 const clock = () => Date.now() + (skew || 0), safeName = n => { const t = tidy(n) || 'Player'; return rude(t) ? 'Player' : t; };
 const common = b => ORDER.filter(i => B(i).own && b?.[i]?.own), code = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
-const able = () => net?.web && S.key && synced === S.key && $('start').hidden && !S.over;
+const able = () => net?.web && S.key && synced === S.key && $('start').hidden && !S.over && !year.on;
 function verdict(d, side, now) { // win, loss, draw or off (called off, nobody pays), or null while it is still open
   const r = d.ready || {}, me = d.ans?.[side]?.r, it = d.ans?.[side === 'a' ? 'b' : 'a']?.r; if (d.no) return 'off';
   if (!d.go) return now > d.t + 35000 ? 'off' : null; if (!r.a || !r.b) return now > d.go + 22000 ? 'off' : null;
@@ -1048,20 +1054,22 @@ $('openStore').onclick = () => { store(); sheet('store'); };
 
 /* ---------- visiting another player's landscape: look and listen only ----------
    A leaderboard row carries land: which birds are there, which are alive, what was bought, and the bird chosen for the feeder, such as "f3a.810.mdc.robin".
+   Last come the player's best big years (yearText).
    The third part has a letter for each thing on show (LETTERS) and a number for each radioactive badge.
    The first two are bits in the order of ORDER, four birds to a character, so new birds may only ever be added at its end. */
 const bits = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 4) o += [0, 1, 2, 3].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0).toString(16); return o; };
 const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's' };
-const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}`; };
+const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
+const yearText = y => { const t = [1, 2, 3, 4, 5].map(n => Math.min(inTier(n).length, Math.max(0, y?.[n] | 0))).join('-').replace(/(-0)+$/, ''); return t === '0' ? '' : '.' + t; }; // the best big year in each tier, such as ".27-0-12"
 function unland(t, roof) { // null if there is nothing to visit
-  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([a-z1-5]{0,20})(?:\.([a-z]{1,30}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
+  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([a-z1-5]{0,20})(?:\.([a-z]{1,30}))?(?:\.(\d{1,2}(?:-\d{1,2}){0,4}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
   ORDER.forEach((id, i) => { if (has(m[1], i)) b[id] = { own: true, alive: !!has(m[2], i) }; }); const f = k => m[3].includes(k), r = roofText(typeof roof === 'string' ? roof : '');
-  return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', ...Object.fromEntries(Object.keys(LETTERS).filter(k => f(LETTERS[k])).map(k => [k, true])) }, sets: Object.fromEntries([1, 2, 3, 4, 5].filter(n => f(n)).map(n => [n, true])) };
+  return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', ...Object.fromEntries(Object.keys(LETTERS).filter(k => f(LETTERS[k])).map(k => [k, true])) }, sets: Object.fromEntries([1, 2, 3, 4, 5].filter(n => f(n)).map(n => [n, true])), years: Object.fromEntries((m[5] || '').split('-').map((v, i) => [i + 1, Math.min(inTier(i + 1).length, Number(v) || 0)])) };
 }
 function visitTo(r) { // r is a leaderboard row, or null to come home
   visit = r && r.land; watching = diner = landing = settling = leaving = sheikh = null; hawk = ''; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
   $('hud').hidden = $('tray').hidden = !!visit; $('visit').hidden = !visit; weather(true); hud(); dirty = true; if (!visit) { prizeSoon(); return welcome(); }
-  const n = Object.keys(visit.b).length; $('vBadge').innerHTML = stack(r.tier, r.land.sets) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
+  const n = Object.keys(visit.b).length; $('vBadge').innerHTML = stack(r.tier, r.land.sets, r.land.years) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
   $('world').scrollLeft = (fit.w - innerWidth) / 2; $('vBack').focus({ preventScroll: true });
 }
 $('vBack').onclick = () => { visitTo(null); $('openBoard').click(); };
@@ -1089,7 +1097,7 @@ function birdList() {
   }));
 }
 $('openBirds').onclick = () => { birdList(); sheet('birds'); };
-function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key, ...(S.sets && { sets: S.sets }) }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = sheikh = null; hawk = ''; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
+function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key, ...(S.sets && { sets: S.sets }), ...(S.years && { years: S.years }) }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = sheikh = null; hawk = ''; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
 const menu = sure => { $('menuMain').hidden = sure; $('menuSure').hidden = !sure; sheet('menu'); (sure ? $('keep') : $('menuMain').querySelector('.go')).focus({ preventScroll: true }); };
 $('openMenu').onclick = $('keep').onclick = () => menu(false);
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).click());
@@ -1097,7 +1105,7 @@ $('reset').onclick = () => { const n = owned().length; $('sureText').textContent
 $('resetYes').onclick = restart;
 $('again').onclick = restart;
 addEventListener('keydown', e => {
-  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const open = document.querySelector('.sheet:not([hidden])'), k = e.key.toLowerCase();
+  if (year.on || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const open = document.querySelector('.sheet:not([hidden])'), k = e.key.toLowerCase();
   if (visit && !open) { if (k === 'escape') $('vBack').click(); return; }
   if (k === 'escape') { if (open) { if (open.id === 'guesses') leaveGuess(); else if (open.id === 'duel') { if (!$('duelOut').hidden) $('duelOut').click(); } else if (open.id !== 'over' && open.id !== 'start') sheet('', false); } else if (!$('scope').hidden) $('leave').click(); else if (!$('dock').hidden) menu(false); return; }
   if (open) return;
@@ -1130,7 +1138,9 @@ const RAD = [
   { g: '#ffe52e', name: 'Atomic wings', art: `${halo('#ffe01f', 22)}<path d="M22 24Q10 8 1 14q2 5 6 6-3 0-4 2 3 5 8 5-2 1-2 3 6 4 14 0zM26 24Q38 8 47 14q-2 5-6 6 3 0 4 2-3 5-8 5 2 1 2 3-6 4-14 0z" fill="#3b3205" stroke="#ffee58" stroke-width="1.500"/><path class="hot" d="M4 15.500q8-1 15 8M7 22q6-1 11 3M12 28q4-1 7-1M44 15.500q-8-1-15 8M41 22q-6-1-11 3M36 28q-4-1-7-1" stroke="#fff59a" stroke-width="1.300" fill="none"/><circle cx="24" cy="25" r="13.500" fill="#1d1903" stroke="#fff06a" stroke-width="1.800"/><g class="hot">${trefoil(24, 25, 11.200, '#ffe81f', '#1d1903')}</g><g fill="none" stroke="#fff7b0" stroke-width=".9" opacity=".9"><ellipse class="spin" cx="24" cy="25" rx="19" ry="6"/></g>${motes('#fffbd0', [[.8, 20, 1.300], [3.900, 20, 1.300]])}` },
   { g: '#55ff9c', name: 'Nuclear kingfisher crown', art: `<g class="spin"><polygon points="${star(24, 24, 25, 13, 12)}" fill="#62ff9f" opacity=".85"/></g><circle cx="24" cy="27" r="17" fill="#06231f" stroke="#7dffb4" stroke-width="3"/><path d="M12 21L9 6l8 6 7-10 7 10 8-6-3 15z" fill="#0f3b24" stroke="#a8ffcb" stroke-width="1.700"/><g class="hot">${trefoil(24, 14.500, 4.800, '#eaff3f', '#0f3b24')}</g><circle class="hot" cx="9" cy="6" r="1.700" fill="#ff4df0"/><circle class="hot" cx="39" cy="6" r="1.700" fill="#ff4df0"/><circle class="hot" cx="24" cy="2.300" r="1.900" fill="#ff4df0"/><path d="M13 31q2-6 9-6 5 0 8 3l7 5-8 1q-3 5-9 4-5-1-7-7z" fill="#19f0e0"/><path d="M15 34q5 5 13 2l-2-3q-6 0-11 1z" fill="#ff9b2a"/><path d="M13 31L3 31l10 2z" fill="#d9fff2"/><path class="hot" d="M22 27q5 1 9 5M19 28q5 2 8 5" stroke="#eafffb" stroke-width="1.100" fill="none"/><circle cx="17.500" cy="29.500" r="1.600" fill="#ff4df0"/><path d="M12 41q3 3 5 3l.6 3q1 1.500 2 0l.4-2.400q4 .8 8-.2l.8 2.600q1.200 1.400 2 0l.2-3.800q3-1.200 5-3.200" fill="#62ff9f" opacity=".95"/>` }];
 const radbadge = n => `<svg class="badge rad" style="--g:${RAD[n - 1].g}" viewBox="0 0 48 48" role="img" aria-label="${RAD[n - 1].name}"><title>${RAD[n - 1].name}: every tier ${n} bird collected</title>${RAD[n - 1].art}</svg>`;
-const stack = (b, sets) => { const r = [1, 2, 3, 4, 5].filter(n => sets?.[n]); if (!r.length) return badge(b); const ring = (L, up) => L.filter(n => r.includes(n)).map((n, i, A) => { const a = (i - (A.length - 1) / 2) * (up ? 35 : 38) * Math.PI / 180, R = up ? 27.5 : 26; return `<i style="--g:${RAD[n - 1].g};transform:translate(${(R * Math.sin(a)).toFixed(1)}px,${((up ? -R : R) * Math.cos(a)).toFixed(1)}px)">${radbadge(n)}</i>`; }).join(''); return `<div class="stack">${badge(b)}${ring([4, 5], 1)}${ring([1, 2, 3])}</div>`; };
+const yearSays = (n, y) => `Big year, tier ${n}: ${y?.[n] ? `${y[n]} of ${inTier(n).length} birds` : 'no score yet'}`;
+const rings = y => `<div class="rings">${[1, 2, 3, 4, 5].map(n => { const v = y?.[n] || 0, p = v / inTier(n).length * 100; return `<span class="ring${v ? '' : ' none'}${p >= 100 ? ' done' : ''}" tabindex="0" role="img" aria-label="${yearSays(n, y)}" data-tip="${yearSays(n, y)}" style="--g:${RAD[n - 1].g}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/>${v ? `<circle class="on" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="${p.toFixed(1)} 100"/>` : ''}</svg><b>${v || '–'}</b></span>`; }).join('')}</div>`; // each ring is closed by naming every bird of its tier in a big year
+const stack = (b, sets, years) => { const r = [1, 2, 3, 4, 5].filter(n => sets?.[n]); if (!r.length) return badge(b); const ring = (L, up) => L.filter(n => r.includes(n)).map((n, i, A) => { const a = (i - (A.length - 1) / 2) * (up ? 35 : 38) * Math.PI / 180, R = up ? 27.5 : 26; return `<i ${years ? `tabindex="0" data-tip="${RAD[n - 1].name}. ${yearSays(n, years)}" ` : ''}style="--g:${RAD[n - 1].g};transform:translate(${(R * Math.sin(a)).toFixed(1)}px,${((up ? -R : R) * Math.cos(a)).toFixed(1)}px)">${years ? radbadge(n).replace(/<title>.*?<\/title>/, '') : radbadge(n)}</i>`; }).join(''); return `<div class="stack">${badge(b)}${ring([4, 5], 1)}${ring([1, 2, 3])}</div>`; };
 
 // A special emblem for one name only.
 const EMBLEM = `<svg class="badge emblem" viewBox="0 0 48 48" role="img" aria-label="Legend emblem"><title>Legend</title><polygon points="${star(24, 24, 23.5, 16.5, 10)}" fill="#7d0f14" stroke="#2a0507" stroke-width="1"/><polygon points="${star(24, 24, 20, 15.5, 10)}" fill="#17110c" stroke="url(#bGold)" stroke-width="1.6"/><path d="M15 23Q6 21 1 10q1 14 10 20-4 0-6-2 4 8 12 7zM33 23q9-2 14-13-1 14-10 20 4 0 6-2-4 8-12 7z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1"/><path d="M24 9c-8 0-12.500 5.500-12.500 12 0 4.500 2 7 4.500 8.500l.8 5.500h14.400l.8-5.500c2.500-1.500 4.500-4 4.500-8.500 0-6.500-4.500-12-12.500-12z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1.3"/><path d="M14.500 20.500q4.500-2 7.500 1.500 0 5.500-4 5.500-3.800 0-3.500-7zM33.500 20.500q-4.500-2-7.500 1.500 0 5.500 4 5.500 3.800 0 3.500-7z" fill="#17110c"/><circle class="glint" cx="18.500" cy="23.700" r="1.500" fill="#ff3b2f"/><circle class="glint" cx="29.500" cy="23.700" r="1.500" fill="#ff3b2f"/><path d="M24 26.500l-1.800 3.800h3.600z" fill="#17110c"/><path d="M20 35v-3.500M22.700 35v-3.500M25.300 35v-3.500M28 35v-3.500" stroke="#6b4304" stroke-width="1.200"/><path d="M17 11l1-7 3.500 4L24 2l2.500 6L30 4l1 7q-7-3.500-14 0z" fill="url(#bGold)" stroke="#6b4304" stroke-width="1"/><circle cx="24" cy="7.500" r="1.500" fill="#ff3b2f"/></svg>`;
@@ -1185,19 +1195,29 @@ const seenRow = new IntersectionObserver(L => L.forEach(e => { if (!e.isIntersec
 function latest(cell, id) { // the last bird this player added to their landscape
   if (!id) return; const c = document.createElement('canvas'), n = cap(BIRDS[id].name); c.width = 312; c.height = 264; c.dataset.id = id; c.title = n; c.setAttribute('role', 'img'); c.setAttribute('aria-label', n); cell.append(c); seenRow.observe(c);
 }
-$('openBoard').onclick = async () => {
-  $('ranks').replaceChildren(); $('boardMsg').textContent = 'Loading…'; sheet('board'); let all = {}, shared = false;
+async function everyone() { // every row on the leaderboard, in order
+  let all = {}, shared = false;
   const add = (id, r, own) => { if (!r || typeof r !== 'object' || !tidy(r.name)) return; const n = k => Math.max(0, Math.floor(Number(r[k])) || 0), x = { id, name: rude(tidy(r.name)) ? 'Player' : tidy(r.name), birds: Math.min(ORDER.length, n('birds')), seeds: n('seeds'), tier: Math.min(5, Math.max(1, n('tier'))), t: n('t'), bird: Object.hasOwn(BIRDS, r.bird) ? r.bird : null, land: unland(r.land, r.roof) }; if (own || !all[id] || x.t >= all[id].t) all[id] = { ...x, me: own || all[id]?.me }; };
   try { await patient(online, 4000); } catch {}
   if (net) try { for (const [id, r] of await patient(net.rows())) add(id, r); shared = true; } catch {}
   const me = S.key ? shared ? (await place(S.key)).player : S.key : ''; if (!shared) for (const [k, s] of Object.entries(read(GAMES, {}))) if (ok(s)) add(k, row(s)); if (S.key) add(me, row(S), true);
-  const L = Object.values(all).sort((a, b) => b.birds - a.birds || b.seeds - a.seeds || a.t - b.t), pos = L.findIndex(r => r.me), show = L.slice(0, 100); if (pos >= 100) show.push(L[pos]);
+  return { L: Object.values(all).sort((a, b) => b.birds - a.birds || b.seeds - a.seeds || a.t - b.t), shared };
+}
+async function above(tier, n) { // the player whose best big year in this tier is the next one up
+  const { L } = await everyone(), R = L.filter(r => !r.me && r.land?.years[tier]), up = R.filter(r => r.land.years[tier] > n).sort((a, b) => a.land.years[tier] - b.land.years[tier] || a.t - b.t)[0]; return up ? { name: up.name, n: up.land.years[tier] } : { others: R.length };
+}
+{ // a small label for a radioactive badge or a ring, by hovering, pressing or moving to it with the keyboard
+  const tip = $('tip'), show = e => { const t = e.target.closest?.('[data-tip]'); if (!t) { tip.hidden = true; return; } tip.textContent = t.dataset.tip; tip.hidden = false; const r = t.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, up = r.top - h - 8; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = (up < 8 ? r.bottom + 8 : up) + 'px'; };
+  for (const e of ['pointerover', 'focusin', 'click']) addEventListener(e, show); addEventListener('scroll', () => { tip.hidden = true; }, true);
+}
+$('openBoard').onclick = async () => {
+  $('ranks').replaceChildren(); $('boardMsg').textContent = 'Loading…'; sheet('board'); const { L, shared } = await everyone(), pos = L.findIndex(r => r.me), show = L.slice(0, 100); if (pos >= 100) show.push(L[pos]);
   $('ranks').replaceChildren(...show.map(r => { const tr = document.createElement('tr'), td = (t, c) => { const e = document.createElement('td'); e.textContent = t; if (c) e.className = c; tr.append(e); return e; }; if (r.me) tr.className = 'me';
-    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = `<div class="slot">${stack(r.tier, r.land?.sets)}</div><div class="id"></div>`; s.textContent = r.name + (r.me ? ' (you)' : ''); w.lastChild.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.lastChild.append(b); } if (net?.web && shared && !r.me && r.land) { const b = document.createElement('button'); b.className = 'see fight'; b.hidden = true; b.dataset.id = r.id; b.textContent = 'Duel'; b.setAttribute('aria-label', `Duel ${r.name} for ${STAKE} seeds`); b.onclick = async () => { b.disabled = true; const m = await challenge(r).catch(() => 'That didn’t work. Try again.'); b.disabled = false; if (m) { $('boardMsg').textContent = m; $('board').scrollTop = 0; } }; w.lastChild.append(b); } latest(td('', 'l'), r.bird); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
+    td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = `<div class="slot">${stack(r.tier, r.land?.sets, r.land?.years || {})}</div><div class="id"></div>`; s.textContent = r.name + (r.me ? ' (you)' : ''); w.lastChild.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.lastChild.append(b); } if (net?.web && shared && !r.me && r.land) { const b = document.createElement('button'); b.className = 'see fight'; b.hidden = true; b.dataset.id = r.id; b.textContent = 'Duel'; b.setAttribute('aria-label', `Duel ${r.name} for ${STAKE} seeds`); b.onclick = async () => { b.disabled = true; const m = await challenge(r).catch(() => 'That didn’t work. Try again.'); b.disabled = false; if (m) { $('boardMsg').textContent = m; $('board').scrollTop = 0; } }; w.lastChild.append(b); } w.insertAdjacentHTML('beforeend', rings(r.land?.years)); latest(td('', 'l'), r.bird); td(r.birds, 'n'); td(r.seeds.toLocaleString('en-GB'), 'n'); return tr; }));
   if (net?.web && shared && skew !== null) present();
   $('boardMsg').textContent = !L.length ? 'Nobody has played yet.' : shared ? 'Ranked by birds in the landscape, then by seeds.' + (net?.web && willing ? ' Players who are here now have a Duel button.' : '') + (canSave === false ? ' Only you can see your own row, because your progress is saved in this browser.' : '') : 'Ranked by birds in the landscape, then by seeds. This shows only the games on this device.';
 };
-$('medals').innerHTML = BADGES.map((n, i) => `<li>${badge(i + 1)}<span><b>${n}</b><small>Tier ${i + 1}: ${TIERS[i].name}</small></span></li>`).join('') + `<li class="sub"><b>Radioactive badges</b><small>Collect every bird in a tier to win its badge. It stays for good.</small></li>` + RAD.map((r, i) => `<li>${radbadge(i + 1)}<span><b>${r.name}</b><small>All ${SIZE[i]} birds in tier ${i + 1}</small></span></li>`).join('');
+$('medals').innerHTML = BADGES.map((n, i) => `<li>${badge(i + 1)}<span><b>${n}</b><small>Tier ${i + 1}: ${TIERS[i].name}</small></span></li>`).join('') + `<li class="sub"><b>Radioactive badges</b><small>Collect every bird in a tier to win its badge. It stays for good.</small></li>` + RAD.map((r, i) => `<li>${radbadge(i + 1)}<span><b>${r.name}</b><small>All ${SIZE[i]} birds in tier ${i + 1}</small></span></li>`).join('') + `<li class="sub"><b>Big years</b><small>The rings show each player’s best big year, tiers 1 to 5. A ring closes when every bird of its tier is named. Point at or press a ring or a radioactive badge to see the score.</small></li>`;
 $('openCredits').onclick = () => {
   const line = (n, what, p) => { const li = document.createElement('li'), a = document.createElement('a'); li.textContent = `${cap(n)}, ${what}: ${p.by}, `; a.href = p.page; a.textContent = p.lic; li.append(a); return li; };
   $('creditList').replaceChildren(...ORDER.flatMap(id => [...(SOUNDS[id] ? [line(BIRDS[id].name, 'sound', SOUNDS[id])] : []), ...(PHOTOS[id] || []).map((p, i) => line(BIRDS[id].name, `photo ${i + 1}`, p))])); sheet('credits');

@@ -42,11 +42,49 @@ const Sound = (() => {
     };
     return { step, n: 0, at: 0 };
   }
+  /* ---------- the big year band: brooding strings and a lonely piano, then a heavy broken beat. All our own notes ---------- */
+  const DARK = 60 / 92 / 4; // 92 beats a minute
+  function makeDark(c, out) {
+    const len = c.sampleRate * 2, noise = c.createBuffer(1, len, c.sampleRate), nd = noise.getChannelData(0); for (let i = 0; i < len; i++) nd[i] = Math.random() * 2 - 1;
+    const hall = c.createConvolver(), ib = c.createBuffer(2, c.sampleRate * 3.2, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = ib.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2.6; } hall.buffer = ib;
+    const send = c.createGain(), wet = c.createBiquadFilter(); send.gain.value = .22; wet.type = 'lowpass'; wet.frequency.value = 3400; send.connect(hall); hall.connect(wet); wet.connect(out);
+    const crush = c.createWaveShaper(), curve = new Float32Array(1024), drums = c.createGain(), level = c.createGain(); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 3.4); } crush.curve = curve; drums.gain.value = 1; level.gain.value = .30; drums.connect(crush); crush.connect(level); level.connect(out); const room = c.createGain(); room.gain.value = .05; level.connect(room); room.connect(hall); // gritty drums
+    const bow = c.createBiquadFilter(); bow.type = 'lowpass'; bow.frequency.value = 1500; bow.connect(out); bow.connect(send);
+    const env = (t, a, peak, d) => { const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(.0004, t + d); return g; };
+    const osc = (type, f, t, d, g, bend, by = .09) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (bend) o.frequency.exponentialRampToValueAtTime(bend, t + by); o.connect(g); o.start(t); o.stop(t + d + .05); return o; };
+    const hiss = (t, d, peak, type, f, to, q = 1) => { const s = c.createBufferSource(), b = c.createBiquadFilter(), g = env(t, .002, peak, d); s.buffer = noise; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b); b.connect(g); g.connect(to); s.start(t, Math.random()); s.stop(t + d + .05); };
+    const strings = (m, t, d, v) => { const g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + d * .35); g.gain.linearRampToValueAtTime(v * .8, t + d * .8); g.gain.linearRampToValueAtTime(0, t + d + .5); g.connect(bow); for (const k of [-7, 6]) osc('sawtooth', hz(m), t, d + .5, g).detune.value = k; };
+    const stab = (m, t, v) => { const g = env(t, .012, v, .24); g.connect(bow); osc('sawtooth', hz(m), t, .24, g); osc('sawtooth', hz(m) * 1.006, t, .24, g); };
+    const piano = (m, t, v) => { [1, 2, 3, 4.01, 5.02].forEach((k, i) => { const d = 2.8 / (1 + i * .75), g = env(t, .004, v / (1 + i * 1.5), d); osc('sine', hz(m) * k, t, d, g); g.connect(out); g.connect(send); }); hiss(t, .03, v * .25, 'bandpass', 2300, out); };
+    const kick = (t, v) => { const g = env(t, .001, v, .26); osc('sine', 150, t, .26, g, 46); g.connect(drums); }, snare = (t, v) => { hiss(t, .19, v * .8, 'bandpass', 1900, drums, .6); hiss(t, .07, v * .4, 'highpass', 5200, drums); const g = env(t, .001, v * .6, .12); osc('triangle', 215, t, .12, g, 160); g.connect(drums); }, hat = (t, v, d = .04) => hiss(t, d, v, 'highpass', 7600, drums);
+    const bass = (m, t, d, v) => { const g = env(t, .008, v, d), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(620, t); f.frequency.exponentialRampToValueAtTime(130, t + d); osc('sawtooth', hz(m), t, d, f); osc('sine', hz(m), t, d, g); f.connect(g); g.connect(out); };
+    const CH = [[38, [50, 57, 62, 65]], [34, [50, 58, 62, 65]], [31, [50, 55, 58, 62]], [33, [49, 57, 61, 64]]]; // D minor, B flat, G minor, A: two bars each
+    const NEAR = [[69, 74, 77, 81], [70, 74, 77, 82], [67, 70, 74, 79], [69, 73, 76, 81]], RUNS = [62, 64, 65, 67, 69, 70, 73, 74, 76, 77, 79, 81, 82];
+    let motif = [], arp = [0, 1, 2, 1, 3, 1, 2, 1];
+    const compose = () => { let i = 4 + Math.floor(Math.random() * 5); motif = [0, 3, 6, 8, 11, 14, 20, 24].filter((s, k) => !k || Math.random() < .62).map(s => { i = Math.max(1, Math.min(RUNS.length - 1, i + any([-2, -1, -1, 1, 1, 2]))); return [s, RUNS[i]]; }); }; // a new phrase every eight bars
+    const step = (n, t) => {
+      const i = n % 16, two = n % 32, bar = Math.floor(n / 16), part = bar % 28, k = Math.floor(bar / 2) % 4, [low, notes] = CH[k], full = part >= 12 && part < 20, beat = part >= 4 && part < 20 || part >= 22, quiet = part >= 20 && part < 22; // 4 bars alone, 8 with the beat, 8 with everything, 2 of hush, 6 more
+      if (i % 2) t += DARK * .16; t += rnd(0, .004); if (n % 128 === 0) { compose(); arp = any([[0, 1, 2, 1, 3, 1, 2, 1], [0, 2, 1, 2, 3, 2, 1, 2], [3, 2, 1, 0, 3, 2, 1, 2]]); }
+      if (two === 0) { notes.forEach(m => strings(m, t, DARK * 31, .0105)); if (full) strings(notes[3] + 12, t, DARK * 31, .008); if (!beat) strings(low, t, DARK * 31, .016); }
+      if (full && i % 2 === 0) stab(notes[arp[i / 2]] + 12, t, i % 4 ? .013 : .02);
+      if (!beat || full || part >= 24) for (const [s, m] of motif) if (two === s) { const near = s % 8 === 0 ? NEAR[k].reduce((a, b) => Math.abs(b - m) < Math.abs(a - m) ? b : a) : m === 73 && k !== 3 ? 74 : m; piano(near, t, .075); if (s === 0) piano(near - 12, t, .045); }
+      if (quiet && two === 16) hiss(t, DARK * 15, .02, 'bandpass', 900, send); if (!beat) return;
+      if ([0, 10, 16, 19, 26].includes(two)) kick(t, 1); if (two === 7 && Math.random() < .4) kick(t, .7);
+      if (i === 4 || i === 12) snare(t, .85); if ([7, 9, 15, 23, 30].includes(two) && Math.random() < .75) snare(t, .16);
+      if (i % 2 === 0) hat(t, i % 4 === 2 ? .2 : .12); else if (Math.random() < .35) hat(t, .06); if (two === 30) hat(t, .16, .22);
+      if (i === 0) bass(low, t, DARK * 7, .15); if (i === 10) bass(low, t, DARK * 3, .13); if (two === 14 || two === 29) bass(low + (two === 14 ? 12 : 7), t, DARK * 2, .09);
+    };
+    return { step };
+  }
+  const BANDS = { soft: [makeBand, STEP], year: [makeDark, DARK] }, bands = {}; let mode = 'soft';
+  function mood(m) { // changes the music, one fading into the other
+    if (m === mode || !BANDS[m]) return; mode = m; if (!ctx) return; const t = ctx.currentTime; for (const k in bands) bands[k].bus.gain.setTargetAtTime(k === m ? 1 : 0, t, .4); band = bands[m] || null; if (band) { band.n = 0; band.at = t + .5; }
+  }
   function tick() {
     if (!ctx || ctx.state !== 'running' || !on.music) return;
-    if (!band) { band = makeBand(ctx, tune); band.at = ctx.currentTime + .15; }
+    if (!band) { const bus = ctx.createGain(); bus.connect(tune); band = bands[mode] = { ...BANDS[mode][0](ctx, bus), bus, n: 0, at: ctx.currentTime + .15 }; }
     if (band.at < ctx.currentTime) band.at = ctx.currentTime + .05; // after a pause, carry on rather than rush to catch up
-    while (band.at < ctx.currentTime + .5) { band.step(band.n++, band.at); band.at += STEP; }
+    while (band.at < ctx.currentTime + .5) { band.step(band.n++, band.at); band.at += BANDS[mode][1]; }
   }
 
   /* ---------- starting: browsers allow sound only after a click or key press ---------- */
@@ -75,6 +113,7 @@ const Sound = (() => {
     else if (bad) { [64, 60, 57, 51].forEach((m, i) => pluck(hz(m), t + i * .13, .17, .34, 'triangle', hz(m - 3))); for (let i = 0; i < many; i++) pluck(rnd(260, 520), t + .25 + i * rnd(.05, .09), .05, .06, 'square', 140); }
     else [0, .1].forEach((d, i) => pluck(i ? 392 : 523, t + d, .1, .14, 'triangle', i ? 330 : 440));
   }
+  function tock(last) { if (ctx && on.fx) pluck(last ? 1320 : 990, ctx.currentTime + .01, .09, .07, 'square', last ? 1180 : 900); } // the last seconds of a bird in a big year
   function prize(n) { // a pop, a shower of seeds and a rising chord as they reach the bank
     if (!ctx || !on.fx) return; const t = ctx.currentTime + .02, big = n > 500, run = big ? 1.2 : .8; pluck(180, t, .3, .3, 'sine', 60); pluck(700, t, .1, .12, 'square', 160);
     for (let i = 0; i < 14; i++) pluck(rnd(700, 1700), t + .05 + i * .035, .035, .09);
@@ -94,5 +133,5 @@ const Sound = (() => {
     const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime; s.buffer = b; g.gain.value = .85; s.connect(g); g.connect(fx); s.start(t + .03); call = { s, g }; duck.gain.setTargetAtTime(.22, t, .15);
     s.onended = () => { if (call?.s === s) { call = null; duck.gain.setTargetAtTime(1, ctx.currentTime, .6); } }; return true;
   }
-  return { on, set, wake, seeds, prize, bird, hush, has, bytes, makeBand, STEP, get state() { return ctx?.state; }, get calling() { return !!call; } };
+  return { on, set, wake, seeds, tock, prize, bird, hush, has, bytes, mood, makeBand, makeDark, STEP, DARK, get playing() { return mode; }, get state() { return ctx?.state; }, get calling() { return !!call; } };
 })();
