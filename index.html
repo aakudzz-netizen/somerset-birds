@@ -26,6 +26,8 @@ button:disabled{cursor:default}
 #bits{position:fixed;inset:0;z-index:30;overflow:hidden;pointer-events:none}
 .bit{position:absolute;left:-8px;top:-10px;will-change:transform}
 .delta{position:absolute;transform:translate(-50%,0);padding:3px 13px;border-radius:11px;font-weight:800;font-size:23px;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+.prize{position:absolute;z-index:1;padding:6px 18px;border-radius:14px;background:var(--go);color:var(--ink);font-weight:800;font-size:20px;line-height:1.25;white-space:nowrap;text-align:center;box-shadow:0 3px 16px rgba(15,30,10,.45)}.prize b{display:block;font-size:38px;line-height:1.05}
+.boom{position:absolute;width:min(70vw,460px);aspect-ratio:1;border:7px solid var(--go);border-radius:50%}
 .delta.up{background:var(--good)}.delta.down{background:var(--bad)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -126,6 +128,7 @@ button:disabled{cursor:default}
 #opts{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 #opts button{padding:15px 10px;border-radius:13px;background:#fff;color:var(--ink);font-weight:600;font-size:19px;line-height:1.15}
 #opts button{display:flex;align-items:center;justify-content:center;gap:10px}
+#scope.nine #opts{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}#scope.nine #opts button{padding:9px 8px;font-size:17px;min-height:44px}#scope.nine #lens{width:min(100%,calc((100dvh - 480px)*1.46),1000px)}
 #opts button:hover:not(:disabled){background:#fff3c4}
 #opts button:disabled{background:#2b2b2b;color:#a9a9a9}
 #opts button.no{text-decoration:line-through}
@@ -158,7 +161,7 @@ button:disabled{cursor:default}
 #back{background:var(--go)}#back:hover{background:#ffe272}
 #next{background:#1c1c1c;color:#fff;border:1.5px solid #8b8b8b}#next:hover:not(:disabled){background:#2d2d2d}
 #acts button:disabled{background:#2b2b2b;color:#a9a9a9}
-@media(max-width:720px){#openQuiz,#openKit,#openStore{display:none}#opts{grid-template-columns:repeat(2,minmax(0,1fr))}#ask h1{font-size:24px}.bar{font-size:16px}#lens{width:min(100%,calc((100dvh - 462px)*1.46))}#hud{padding:10px}.chip{font-size:16px;padding:8px 12px}#low{height:56vh;margin-left:calc(56vh*-.592)}#up{height:70vh;margin-left:calc(70vh*-.722)}}
+@media(max-width:720px){#openQuiz,#openKit,#openStore{display:none}#scope.nine #opts button{font-size:14px;padding:6px 4px;gap:0;overflow-wrap:anywhere}#scope.nine #opts .key{display:none}#opts{grid-template-columns:repeat(2,minmax(0,1fr))}#ask h1{font-size:24px}.bar{font-size:16px}#lens{width:min(100%,calc((100dvh - 462px)*1.46))}#hud{padding:10px}.chip{font-size:16px;padding:8px 12px}#low{height:56vh;margin-left:calc(56vh*-.592)}#up{height:70vh;margin-left:calc(70vh*-.722)}}
 </style>
 <div id="hands" aria-hidden="true"><img id="low" alt=""><img id="up" alt=""></div>
 <section id="scope" hidden aria-label="Through the binoculars">
@@ -232,14 +235,14 @@ button:disabled{cursor:default}
 #quizBox{max-width:640px;margin:8vh auto 0;gap:20px}
 #quizBox .row{justify-content:flex-start}
 </style>
-<section class="sheet" id="kit" hidden role="dialog" aria-modal="true" aria-label="Seeds guide"><div><header><h1>Seeds guide</h1><button data-close>Close</button></header><p>Only your first answer counts, and each hint cuts the reward. Name a bird, then buy it for the landscape. When you see a bird you own, write its name to bring it to life. Each time you write the same bird’s name it pays 2 seeds less, down to the prize for picking it. You can skip a written question without losing seeds. The row of boxes above each question shows your last ten answers for that bird: a filled tick is right, an outlined tick is right with a hint, a cross is wrong and a dash is skipped. Once 20 birds from a tier are in the landscape, you can use the next tier. Rarer birds cost more seeds to look for, and win or lose you more. Two right answers in a row start a streak: the next one pays 1.1 times as much, then 1.2, up to 3 times. A wrong answer, a skip or a hint ends it. Bird bait makes your next look through that pair find a bird that isn’t in your landscape. It works once, then you can buy more. If you get three wrong in a row, or lose seeds you haven’t got, night falls. After that each wrong answer makes the weather worse, until fire ends the game, and each right answer makes it a step better. Spend spare seeds in the store on things for the landscape. On the leaderboard, press Visit to look around another player’s landscape.</p><div id="cards"></div></div></section>
+<section class="sheet" id="kit" hidden role="dialog" aria-modal="true" aria-label="Seeds guide"><div><header><h1>Seeds guide</h1><button data-close>Close</button></header><p>Only your first answer counts, and each hint cuts the reward. Name a bird, then buy it for the landscape. When you see a bird you own, write its name to bring it to life. Each time you write the same bird’s name it pays 2 seeds less, down to the prize for picking it. On a written question, the first hint shows a letter and the second turns it into nine choices. Any hint ends your streak. You can skip a written question without losing seeds. The row of boxes above each question shows your last ten answers for that bird: a filled tick is right, an outlined tick is right with a hint, a cross is wrong and a dash is skipped. Once 20 birds from a tier are in the landscape, you can use the next tier. Rarer birds cost more seeds to look for, and win or lose you more. Two right answers in a row start a streak: the next one pays 1.1 times as much, then 1.2, up to 3 times. A wrong answer, a skip or a hint ends it. A kingfisher, robin, barn owl, red kite or avocet wins you 500 seeds when it first moves into your landscape, and any eagle wins 1,000. Bird bait makes your next look through that pair find a bird that isn’t in your landscape. It works once, then you can buy more. If you get three wrong in a row, or lose seeds you haven’t got, night falls. After that each wrong answer makes the weather worse, until fire ends the game, and each right answer makes it a step better. Spend spare seeds in the store on things for the landscape. On the leaderboard, press Visit to look around another player’s landscape.</p><div id="cards"></div></div></section>
 <section class="sheet" id="birds" hidden role="dialog" aria-modal="true" aria-label="My birds"><div><header><h1>My birds</h1><button data-close>Close</button></header><p>Name a bird to buy it, then write its name to bring it to life. If you’re short of seeds, you can sell a bird for half of what you paid.</p><div id="list"></div></div></section>
 <section class="sheet" id="store" hidden role="dialog" aria-modal="true" aria-label="Store"><div><header><h1>Store</h1><button data-close>Close</button></header><p id="purse"></p><div id="wares"></div></div></section>
 <section class="sheet" id="feeder" hidden role="dialog" aria-modal="true" aria-label="Bird feeder"><div><header><h1>Bird feeder</h1><button data-close>Close</button></header><p id="feederText"></p><button class="plain" id="freeFeeder" hidden></button><div id="guests"></div></div></section>
 <section class="sheet" id="quiz" hidden role="dialog" aria-modal="true" aria-label="Quiz"><div id="quizBox"><h1 id="qTitle">Quiz</h1><p id="qText"></p><div class="row"><button class="go" data-q="pick">Four choices</button><button class="go" data-q="type">Type the name</button></div><div class="row"><button class="plain" data-close>Back to the landscape</button></div></div></section>
 <section class="sheet" id="menu" hidden role="dialog" aria-modal="true" aria-label="Menu"><div id="menuBox">
 <div class="page" id="menuMain"><div id="card"><span id="whoBadge"></span><span><b id="who"></b><small>Game key: <span id="whoKey"></span></small></span><button class="plain" id="copyKey2">Copy</button></div><p id="copied2" role="status"></p><button class="go" data-close>Keep playing</button>
-<div class="two"><button class="plain" data-open="openBirds">My birds</button><button class="plain" data-open="openBoard">Leaderboard</button><button class="plain" data-open="openQuiz">Quiz</button><button class="plain" data-open="openKit">Seeds guide</button><button class="plain" id="snd-music"></button><button class="plain" id="snd-fx"></button><button class="plain" id="swap">Change player</button><button class="plain" id="openCredits">Credits</button></div><button class="plain" data-open="openStore">Store</button><button class="plain" id="reset">Restart game</button></div>
+<div class="two"><button class="plain" data-open="openBirds">My birds</button><button class="plain" data-open="openBoard">Leaderboard</button><button class="plain" data-open="openQuiz">Quiz</button><button class="plain" data-open="openKit">Seeds guide</button><button class="plain" id="snd-music"></button><button class="plain" id="snd-fx"></button><button class="plain" id="swap">Change player</button><button class="plain" id="openCredits">Credits</button></div><button class="plain" id="picFirst"></button><button class="plain" data-open="openStore">Store</button><button class="plain" id="reset">Restart game</button></div>
 <div class="page" id="menuSure" hidden><h1>Restart the game?</h1><p id="sureText"></p><button class="go" id="keep">Keep my game</button><button class="plain" id="resetYes">Yes, restart</button></div>
 </div></section>
 <section class="sheet" id="start" hidden role="dialog" aria-modal="true" aria-label="Start"><div class="mid">
@@ -252,9 +255,9 @@ button:disabled{cursor:default}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="bSil" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#aab6c2"/><stop offset="1" stop-color="#e8eef3"/></linearGradient><linearGradient id="bGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#eeb021"/><stop offset=".7" stop-color="#c98509"/><stop offset="1" stop-color="#ffe27a"/></linearGradient></defs></svg>
 <section class="sheet" id="over" hidden role="dialog" aria-modal="true" aria-label="Game over"><div id="overBox"><h1>The fire took everything</h1><p id="overText"></p><button class="go" id="again">Start again</button></div></section>
 <div id="bits" aria-hidden="true"></div>
-<script src="data.js?v=f6b0686b"></script>
-<script src="sound.js?v=13617f09"></script>
+<script src="data.js?v=ea8a4578"></script>
+<script src="sound.js?v=01ec6735"></script>
 <script src="online.js?v=1d3263ba"></script>
-<script src="game.js?v=57704f8d"></script>
+<script src="game.js?v=d0d7c5b7"></script>
 </body>
 </html>

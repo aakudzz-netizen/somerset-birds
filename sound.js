@@ -75,6 +75,12 @@ const Sound = (() => {
     else if (bad) { [64, 60, 57, 51].forEach((m, i) => pluck(hz(m), t + i * .13, .17, .34, 'triangle', hz(m - 3))); for (let i = 0; i < many; i++) pluck(rnd(260, 520), t + .25 + i * rnd(.05, .09), .05, .06, 'square', 140); }
     else [0, .1].forEach((d, i) => pluck(i ? 392 : 523, t + d, .1, .14, 'triangle', i ? 330 : 440));
   }
+  function prize(n) { // a pop, a shower of seeds and a rising chord as they reach the bank
+    if (!ctx || !on.fx) return; const t = ctx.currentTime + .02, big = n > 500, run = big ? 1.2 : .8; pluck(180, t, .3, .3, 'sine', 60); pluck(700, t, .1, .12, 'square', 160);
+    for (let i = 0; i < 14; i++) pluck(rnd(700, 1700), t + .05 + i * .035, .035, .09);
+    const scale = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96, 98]; for (let i = 0; i < 12; i++) pluck(hz(scale[i]), t + 1.45 + i * run / 12, .1, .3);
+    (big ? [60, 67, 72, 76, 79, 84, 88] : [72, 76, 79, 84]).forEach((m, i) => pluck(hz(m), t + 1.5 + run + i * .03, .1, 1.1));
+  }
 
   /* ---------- bird calls ---------- */
   const files = {};
@@ -88,5 +94,5 @@ const Sound = (() => {
     const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime; s.buffer = b; g.gain.value = .85; s.connect(g); g.connect(fx); s.start(t + .03); call = { s, g }; duck.gain.setTargetAtTime(.22, t, .15);
     s.onended = () => { if (call?.s === s) { call = null; duck.gain.setTargetAtTime(1, ctx.currentTime, .6); } }; return true;
   }
-  return { on, set, wake, seeds, bird, hush, has, bytes, makeBand, STEP, get state() { return ctx?.state; }, get calling() { return !!call; } };
+  return { on, set, wake, seeds, prize, bird, hush, has, bytes, makeBand, STEP, get state() { return ctx?.state; }, get calling() { return !!call; } };
 })();

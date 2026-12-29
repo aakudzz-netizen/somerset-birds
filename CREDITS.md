@@ -281,6 +281,156 @@ All photos come from Wikimedia Commons and were resized. Keep the credit shown u
 - `arctictern-1.jpg`: W. Bulach, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:00_3786._K%C3%BCstenseeschwalbe.jpg
 - `arctictern-2.jpg`: —Estormiz 18:25, 9 June 2006 (UTC), Public domain, https://commons.wikimedia.org/wiki/File:Arctic_Tern_2006_06_08.JPG
 - `arctictern-3.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Arctic_Tern.jpg
+- `barnaclegoose-1.jpg`: Andrey from Finland, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Branta_leucopsis_-standing_in_a_field-8.jpg
+- `barnaclegoose-2.jpg`: Ludovic Péron, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Bernache.jpg
+- `barnaclegoose-3.jpg`: Tage Olsin (= user Olsin.se), CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Branta_leucopsis_with_goslings_in_Stockholm.jpg
+- `redshank-1.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Common_Redshank_Tringa_totanus.jpg
+- `redshank-2.jpg`: Mario Kepinski, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Tringa_totanus_-_Rotschenkel_Morsum_N%C3%B6sse.jpg
+- `redshank-3.jpg`: Norbert Potensky, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Rotschenkel_(Tringa_totanus)_02.jpg
+- `tawnyowl-1.jpg`: nottsexminer, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Tawny_Owl_(5333967519).jpg
+- `tawnyowl-2.jpg`: photo taken by Artur Mikołajewski, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Strixalucoamikosik.jpg
+- `tawnyowl-3.jpg`: Caisare, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Kauz.jpg
+- `whinchat-1.jpg`: Frank Vassen, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Braunkehlchen_(Saxicola_rubetra),_Warchetal_bei_H%C3%BCnningen,_Ostbelgien.jpg
+- `whinchat-2.jpg`: Frank Vassen from Brussels, Belgium, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Braunkehlchen_(Saxicola_rubetra),_Elsenborn,_Ostbelgien_(3938419861).jpg
+- `whinchat-3.jpg`: Frank Vassen from Brussels, Belgium, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Braunkehlchen,_Elsenborn,_Ostbelgien_(3938419231).jpg
+- `leachspetrel-1.jpg`: Alexis Lours, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Leach%27s_Storm-petrel_Saint-Jean-de-Monts_01.jpg
+- `leachspetrel-2.jpg`: Alexis Lours, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Leach%27s_Storm-petrel_Saint-Jean-de-Monts_02.jpg
+- `leachspetrel-3.jpg`: Schlawe, C, Public domain, https://commons.wikimedia.org/wiki/File:Lesp1.jpg
+- `greenwoodpecker-1.jpg`: OhWeh, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Gr%C3%BCnspecht_Picus_viridis_Weibchen-006.jpg
+- `greenwoodpecker-2.jpg`: Remy_BPL, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:PicVert_Femelle_et_Jeune-Remy_BPL.jpg
+- `greenwoodpecker-3.jpg`: OhWeh, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Gr%C3%BCnspecht_Picus_viridis_Weibchen-005.jpg
+- `eider-1.jpg`: DickDaniels (http://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Common_Eider_RWD1.jpg
+- `eider-2.jpg`: Hobbyfotowiki, CC0, https://commons.wikimedia.org/wiki/File:Somateria_mollissima_(male)_on_the_dune,_Heligoland.jpg
+- `eider-3.jpg`: Roland zh, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Holzbr%C3%BCcke_-_Obersee_-_Somateria_mollissima_2011-01-31_16-27-38_Bildgr%C3%B6%C3%9Fe_%C3%A4ndern.jpg
+- `spottedflycatcher-1.jpg`: Rob Hille, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Muscicapa_striata_RH_(5).jpg
+- `spottedflycatcher-2.jpg`: Rob Hille, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Muscicapa_striata_RH_16.jpg
+- `spottedflycatcher-3.jpg`: Michał Matyjasik from Poland, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Psik.jpg
+- `greatblackbackedgull-1.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Great_Black-backed_Gull_Larus_marinus.jpg
+- `greatblackbackedgull-2.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2016.07.18.-19-Strande--Mantelmoewe.jpg
+- `greatblackbackedgull-3.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2016.07.18.-17-Strande--Mantelmoewe.jpg
+- `greypartridge-1.jpg`: K.Pitk, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Nurmkana.jpg
+- `greypartridge-2.jpg`: Huhu Uet, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Perdix_perdix_01.JPG
+- `greypartridge-3.jpg`: Bernard Stam, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Grey_Partridge_Perdix_perdix,_Netherlands_1.jpg
+- `greywagtail-1.jpg`: JJ Harrison (https://www.jjharrison.com.au/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Motacilla_cinerea_-_Ang_Khang.jpg
+- `greywagtail-2.jpg`: Juan Emilio from Las Palmas de Gran Canaria, España, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Motacilla_cinerea_-Teror,_Gran_Canaria,_Canary_Islands,_Spain-8_(2).jpg
+- `greywagtail-3.jpg`: Luc Viatour, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Motacilla_cinerea_3_Luc_Viatour.jpg
+- `rockpipit-1.jpg`: Vcebollada, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Anthus_petrosus.jpg
+- `rockpipit-2.jpg`: MPF, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Anthus_petrosus4.jpg
+- `rockpipit-3.jpg`: Membeth, CC0, https://commons.wikimedia.org/wiki/File:Anthus_petrosus_P1180120.jpg
+- `cormorant-1.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017.07.19.-08-Grosser_Glubigsee-Wendisch_Rietz--Kormoran.jpg
+- `cormorant-2.jpg`: DickDaniels (http://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Great_Cormorant_RWD3.jpg
+- `cormorant-3.jpg`: BS Thurner Hof, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Kormoran_2008-03-21_032.jpg
+- `kestrel-1.jpg`: Lilly M real name: Małgorzata Miłaszewska, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Falco_003.jpg
+- `kestrel-2.jpg`: Primejyothi, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:CommonKestrel.JPG
+- `kestrel-3.jpg`: Peter French, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Kestrel_hunting_over_Cherry_Wood_-_geograph.org.uk_-_1711571.jpg
+- `sparrowhawk-1.jpg`: Eddy Van 3000, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Accipiter_nisus_kill.jpg
+- `sparrowhawk-2.jpg`: Pierre Dalous, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Accipiter_nisus_-_Accnis.jpg
+- `sparrowhawk-3.jpg`: Bogbumper, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Accipiter_nisus_9194.JPG
+- `marshtit-1.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2018.03.28.-01-Sandhofer_Wald-Mannheim--Sumpfmeise.jpg
+- `marshtit-2.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2018.03.29.-02-Sandhofer_Wald-Mannheim--Sumpfmeise.jpg
+- `marshtit-3.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017.10.15.-04-Kirschgartshaeuser_Schlaege_Mannheim--Sumpfmeise.jpg
+- `bartailedgodwit-1.jpg`: Maslowski, Steve - U.S. Fish and Wildlife Service, Public domain, https://commons.wikimedia.org/wiki/File:Bar-Tailed_Godwit_on_Tundra.jpg
+- `bartailedgodwit-2.jpg`: peterichman, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Bar-tailed_Godwit_(_Limosa_lapponica_)_..._Redcar_Rocks_,_Yorkshire_(53431777157).jpg
+- `bartailedgodwit-3.jpg`: Hobbyfotowiki, CC0, https://commons.wikimedia.org/wiki/File:Limosa_lapponica_(Bar-tailed_godwit),_Heligoland.jpg
+- `muteswan-1.jpg`: Sanchezn, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:CygneVaires.jpg
+- `muteswan-2.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2016.08.23.-09-Vogelstangsee_Mannheim--Hoeckerschwan.jpg
+- `muteswan-3.jpg`: Brosen, CC BY 2.5, https://commons.wikimedia.org/wiki/File:Brosen_swan_group.jpg
+- `crossbill-1.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017.01.27.-08-Paradiski-La_Plagne-Champagny-en-Vanoise--Fichtenkreuzschnabel-Maennchen.jpg
+- `crossbill-2.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017.01.27.-28-Paradiski-La_Plagne-Champagny-en-Vanoise--Fichtenkreuzschnabel-Maennchen_fuettert_Weibchen.jpg
+- `crossbill-3.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017.01.27.-19-Paradiski-La_Plagne-Champagny-en-Vanoise--Fichtenkreuzschnabel-Weibchen.jpg
+- `shelduck-1.jpg`: Neokortex, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Brandgans_(Tadorna_tadorna).jpg
+- `shelduck-2.jpg`: Bernard DUPONT from FRANCE, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Common_Shelduck_(Tadorna_tadorna)_(26499348215).jpg
+- `shelduck-3.jpg`: Hobbyfotowiki, CC0, https://commons.wikimedia.org/wiki/File:Shelduck_(Tadorna_tadorna).jpg
+- `stormpetrel-1.jpg`: Júlio Reis, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Hydrobates_pelagicus.jpg
+- `stormpetrel-2.jpg`: Charles J. Sharp, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:European_storm_petrel_(Hydrobates_pelagicus)_Sagres.jpg
+- `stormpetrel-3.jpg`: putneymark, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:European_Storm_Petrel,_off_Cape_Town.jpg
+- `piedflycatcher-1.jpg`: Ron Knight from Seaford, East Sussex, United Kingdom, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Ficedula_hypoleuca_Sussex_1.jpg
+- `piedflycatcher-2.jpg`: Estormiz, CC0, https://commons.wikimedia.org/wiki/File:Ficedula_hypoleuca_Haukipudas_20120610_02.JPG
+- `piedflycatcher-3.jpg`: MrSidd, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:(Ficedula_hypoleuca)_Trauerschn%C3%A4pper.jpg
+- `greyheron-1.jpg`: JJ Harrison (https://www.jjharrison.com.au/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Ardea_cinerea_-_Pak_Thale.jpg
+- `greyheron-2.jpg`: Andreas Eichler, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:2013.08.04.-20-Ladenburg-Graureiher.jpg
+- `greyheron-3.jpg`: Matthias Barby, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Ardea_cinerea_1.JPG
+- `turnstone-1.jpg`: Eichler, Andreas, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2018.09.14.-07-Atlantischer_Ozean-Angoulins-sur-Mer--Steinwaelzer_im_Schlichtkleid-frisst_Krabbe.jpg
+- `turnstone-2.jpg`: Eichler, Andreas, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2018.09.14.-11-Atlantischer_Ozean-Angoulins-sur-Mer--Steinwaelzer_im_Schlichtkleid.jpg
+- `turnstone-3.jpg`: Alpsdake, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Arenaria_interpres_(eating_crab).jpg
+- `ringedplover-1.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Charadrius_hiaticula_-_Ringed_Plover.jpg
+- `ringedplover-2.jpg`: Arnoldius, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Charadrius_hiaticula_2_breeding.jpg
+- `ringedplover-3.jpg`: Estormiz, CC0, https://commons.wikimedia.org/wiki/File:Charadrius_hiaticula_Oulu_20120628_02.JPG
+- `blacktailedgodwit-1.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Black-tailed_Godwit_Uferschnepfe.jpg
+- `blacktailedgodwit-2.jpg`: Hans Hillewaert, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Limosa_limosa_(Uitkerkse_Polder)_1.jpg
+- `blacktailedgodwit-3.jpg`: W. Bulach, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:.00_2861_Uferschnepfe_(Limosa_limosa).jpg
+- `blackguillemot-1.jpg`: Brette Soucie of the U.S. Fish and Wildlife Service Northeas, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Cepphus_grylle_-Metinic_Island,_Maine,_USA-8.jpg
+- `blackguillemot-2.jpg`: Boaworm, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Black_Guillemot_Cepphus_grylle.jpg
+- `blackguillemot-3.jpg`: Jacob Spinks from England, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Cepphus_grylle,_Oban_Harbour_1.jpg
+- `yellowwagtail-1.jpg`: Поляков Александр, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Motacilla_flava_343089000.jpg
+- `yellowwagtail-2.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Yellow_wagtail.jpg
+- `yellowwagtail-3.jpg`: Sunny365days, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Motacilla_flava_IMG_9743_03.jpg
+- `cuckoo-1.jpg`: Tisha Mukherjee, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Common_Cuckoo_in_Ajodhya_Hills_June_2025_by_Tisha_Mukherjee_01.jpg
+- `cuckoo-2.jpg`: Tisha Mukherjee, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Common_Cuckoo_in_Ajodhya_Hills_June_2025_by_Tisha_Mukherjee_10.jpg
+- `cuckoo-3.jpg`: Birds of Gilgit-Baltistan from Aliabad, Hunza, Pakistan, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Common_Cuckoo_(Cuculus_canorus)_(53902364350).jpg
+- `greyplover-1.jpg`: DickDaniels (http://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Black-bellied_Plover_RWD_2015b.jpg
+- `greyplover-2.jpg`: Dick Daniels (http://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Black-bellied_Plover_(Pluvialis_squatarola)_RWD.jpg
+- `greyplover-3.jpg`: Hans Hillewaert, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Pluvialis_squatarola_(summer_plumage).jpg
+- `gadwall-1.jpg`: Mdf, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Anas-strepera-001.jpg
+- `gadwall-2.jpg`: Walter Siegmund, CC BY 2.5, https://commons.wikimedia.org/wiki/File:Anas_strepera_25168.JPG
+- `gadwall-3.jpg`: Walter Siegmund (talk), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Anas_strepera_3201.JPG
+- `pochard-1.jpg`: Kathy &amp; sam from Beaverton OR, USA, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Aythya_ferina_Koishikawa.jpg
+- `pochard-2.jpg`: Tony Hisgett from Birmingham, UK, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Aythya_ferina_Sandwell_2.jpg
+- `pochard-3.jpg`: Roland zh, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Aythya_ferina_-_Busskirch_2011-02-12_16-03-54.jpg
+- `sandwichtern-1.jpg`: MPF, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2021-07-10_Thalasseus_sandvicensis,_St_Marys_Island,_Northumberland_03.jpg
+- `sandwichtern-2.jpg`: MPF, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Sterna_sandvicensis_Farnes.jpg
+- `sandwichtern-3.jpg`: MPF, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017-08-07_Thalasseus_sandvicensis,_St_Marys_Island,_Northumberland_02.jpg
+- `dipper-1.jpg`: joe m devereux from Ipswich, suffolk, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Black_bellied_dipper_(30325285410).jpg
+- `dipper-2.jpg`: H. Zell, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Cinclus_cinclus_01.JPG
+- `dipper-3.jpg`: joe m devereux from Ipswich, suffolk, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Black_bellied_dipper_(29991471733).jpg
+- `commonsandpiper-1.jpg`: Alpsdake, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Actitis_hypoleucos_a2.jpg
+- `commonsandpiper-2.jpg`: Vengolis, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Actitis_hypoleucos_2.jpg
+- `commonsandpiper-3.jpg`: מינוזיג - MinoZig, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Actitis_hypoleucos_iL_3.jpg
+- `grasshopperwarbler-1.jpg`: Tisha Mukherjee, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Common_Grasshopper_Warbler_in_Baruipur_February_2025_by_Tisha_Mukherjee_04.jpg
+- `grasshopperwarbler-2.jpg`: Tisha Mukherjee, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Common_Grasshopper_Warbler_in_Baruipur_February_2025_by_Tisha_Mukherjee_02.jpg
+- `grasshopperwarbler-3.jpg`: Иван Везенковић, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Common_grasshopper_warbler_Locustella_naevia.jpg
+- `ringneckedparakeet-1.jpg`: Andreas Eichler, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:2013.07.15.-3-Vogelstangsee_Mannheim-Halsbandsittich-Weibchen.jpg
+- `ringneckedparakeet-2.jpg`: Thomas Schoch, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Parrot_India_1.jpg
+- `ringneckedparakeet-3.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2018.03.03.-10-Mannheim-Vogelstang--Halsbandsittich-Weibchen.jpg
+- `commontern-1.jpg`: MPF, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2014-05-18_Sterna_hirundo,_Killingworth_Lake,_Northumberland_02.jpg
+- `commontern-2.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2016.07.19.-08-Westensee--Westensee--Flussseeschwalbe.jpg
+- `commontern-3.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017.07.04.-11-Scharmuetzelsee-Bad_Saarow--Flussseeschwalbe_im_Flug.jpg
+- `cornbunting-1.jpg`: Steve Riall, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Miliaria_calandra-Corn_Bunting.jpg
+- `cornbunting-2.jpg`: Falcoperegrinus (Matthieu Gauvain), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Emberiza_calandra,_m%C3%A2le_chantant_(Matthieu_Gauvain).jpg
+- `cornbunting-3.jpg`: Zeynel Cebeci, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Emberiza_calandra_-_Corn_Bunting,_Kahramanmara%C5%9F_2016-11-18_02-1.jpg
+- `redthroateddiver-1.jpg`: David Karnå, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Gavia_Stellata_%C3%96lfus%C3%A1_20090606.jpg
+- `redthroateddiver-2.jpg`: Stefan Brending (2eight), CC BY-SA 3.0 de, https://commons.wikimedia.org/wiki/File:2025_Gavia_stellata_-_Sterntaucher_-_by_2eight_-_9SC8257.jpg
+- `redthroateddiver-3.jpg`: DickDaniels (https://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Red-throated_Loon_RWD2.jpg
+- `goldeneye-1.jpg`: Dick Daniels (http://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Common_Goldeneye_(Bucephala_clangula)_RWD1.jpg
+- `goldeneye-2.jpg`: Francis C. Franklin, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Bucephala_clangula_male.jpg
+- `goldeneye-3.jpg`: Maga-chan, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Bucephala_clangula_ja_01.jpg
+- `sanderling-1.jpg`: Dick Daniels (https://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Sanderling_(Calidris_alba)_RWD1.jpg
+- `sanderling-2.jpg`: Dick Daniels (http://carolinabirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Sanderling_(Calidris_alba)_RWD3.jpg
+- `sanderling-3.jpg`: Original photo by Mdf, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Calidris-alba-001.jpg
+- `pintail-1.jpg`: Tony Hisgett from Birmingham, UK, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Anas_acuta_male_3.jpg
+- `pintail-2.jpg`: tgreyfox, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Anas_acuta_-Westham_Island_-Canada-8b.jpg
+- `pintail-3.jpg`: Aomorikuma, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Anas_A_acuta_Anas_acuta_L1758_Northern_Pintail_Male.jpg
+- `raven-1.jpg`: Dick Daniels (http://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Common_Raven_(Corvus_corax)_RWD.jpg
+- `raven-2.jpg`: National Park Service, Public domain, https://commons.wikimedia.org/wiki/File:Corvus_corax_(NPS).jpg
+- `raven-3.jpg`: Donar Reiskoffer, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Corvus_corax_along_road_detail.JPG
+- `shoveler-1.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Northern_Shoveler_Anas_clypeata.jpg
+- `shoveler-2.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Northern_Shoveler-Anas_clypeata.jpg
+- `shoveler-3.jpg`: Harvey Barrison from Massapequa, NY, USA, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Anas_clypeata_Nisqually_0410.jpg
+- `whooperswan-1.jpg`: J. Möschler (Plumper), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Singschwan_jm.JPG
+- `whooperswan-2.jpg`: Estormiz, CC0, https://commons.wikimedia.org/wiki/File:Cygnus_cygnus_Reykjavik_20120623_01.JPG
+- `whooperswan-3.jpg`: Andreas Trepte, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Couple_Whooper_Swan.jpg
+- `greatskua-1.jpg`: Ryan Hodnett, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Great_Skua_(Stercorarius_skua)_-_Her%C3%B8y,_Norway_2022-07-07_(07).jpg
+- `greatskua-2.jpg`: TRinaud, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Great_skua_(Stercorarius_skua)_2021.jpg
+- `greatskua-3.jpg`: Ryan Hodnett, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Great_Skua_(Stercorarius_skua)_-_Her%C3%B8y,_Norway_2022-07-07_(10).jpg
+- `barnowl-1.jpg`: Dick Daniels (http://theworldbirds.org/), CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Barn_Owl_RWD1.jpg
+- `barnowl-2.jpg`: Edd deane from Swaffham, England, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Barn_Owl_South_Acre_1.jpg
+- `barnowl-3.jpg`: André Eijkenaar, CC BY 3.0 nl, https://commons.wikimedia.org/wiki/File:Kerkuil_Andr%C3%A9.JPG
+- `greatcrestedgrebe-1.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2017.07.06.-04-Grosser_Glubigsee-Wendisch_Rietz--Haubentaucher_im_Prachtkleid.jpg
+- `greatcrestedgrebe-2.jpg`: Andreas Eichler, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:2016.07.09.-11-Bossee_Felde--Haubentaucher-Paar_mit_Kueken.jpg
+- `greatcrestedgrebe-3.jpg`: Rvb, Public domain, https://commons.wikimedia.org/wiki/File:Great_Crested_Grebe_-_24896.jpg
+- `ptarmigan-1.jpg`: Jan Frode Haugseth, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Rock_Ptarmigan_(Lagopus_Muta)_(cropped).jpg
+- `ptarmigan-2.jpg`: Alpsdake, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Lagopus_muta_japonica_Kamikochi_s1.jpg
+- `ptarmigan-3.jpg`: böhringer friedrich, CC BY-SA 2.5, https://commons.wikimedia.org/wiki/File:Alpenschneehuhn,_Lagopus_muta_5.JPG
 
 ## Bird recordings
 From Wikimedia Commons. Each was shortened, had low rumble filtered out and was set to an even volume. The CC BY-SA ones stay under the same licence.
@@ -375,3 +525,44 @@ From Wikimedia Commons. Each was shortened, had low rumble filtered out and was 
 - swift: Luis Alvarez Menendez, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Apus_apus_-_Common_Swift_XC554033.mp3
 - shag: Sternanita3, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Cormoran_mo%C3%B1udo.ogg
 - Arctic tern: Doug Hynes, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sterna_paradisaea_-_Arctic_Tern_XC564600.mp3
+- barnacle goose: Joost van Bruggen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Branta_leucopsis_-_Barnacle_Goose_XC433386.mp3
+- redshank: Joost van Bruggen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Tringa_totanus_-_Common_Redshank_XC432923.mp3
+- tawny owl: Alvaro Ortiz Troncoso, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Strix_aluco_-_Tawny_Owl_XC491062.mp3
+- whinchat: Pascal Christe, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Saxicola_rubetra_-_Whinchat_XC479662.mp3
+- green woodpecker: Marie-Lan Taÿ Pamart, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Picus_viridis_-_European_Green_Woodpecker_XC468402.mp3
+- eider: Aubrey John Williams / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Common_Eider_(Somateria_mollissima)_(W1CDR0001491_BD11).ogg
+- spotted flycatcher: SanoAK: Alexander Kürthy, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:MuscicapaStriataCallSlovakiaOlympusDM670.ogg
+- great black-backed gull: Tony Phillips, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Larus_marinus.ogg
+- grey partridge: Jochem Verweij, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Perdiz_pardilla_(Perdix_perdix).mp3
+- grey wagtail: Oriol Sastre, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Motacilla_cinerea_in_Sant_Cugat_del_Valles_20220212.ogg
+- rock pipit: Lawrence Shove / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Rock_Pipit_(Anthus_petrosus)_(W1CDR0001427_BD6).ogg
+- cormorant: Sonothèque ADVL, CC0, https://commons.wikimedia.org/wiki/File:Cormorán_grande_(Phalacrocorax_carbo).mp3
+- kestrel: Marie-Lan Taÿ Pamart, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Falco_tinnunculus_-_Common_Kestrel_XC485216.mp3
+- sparrowhawk: Steven Wilson, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Accipiter_nisus_-_Eurasian_Sparrowhawk_XC234158.mp3
+- marsh tit: Vladimir Yu. Arkhipov, Arkhivov, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Poecile_palustris.ogg
+- bar-tailed godwit: Jamescandless, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Bar-tailed_godwit.ogg
+- mute swan: Alexander Kürthy, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Cygnus_olor_-_Mute_Swan_XC307509.mp3
+- crossbill: Anthony Wetherhill, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Loxia_curvirostra_-_Red_Crossbill_XC468917.mp3
+- shelduck: Lawrence Shove / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Common_Shelduck_(Tadorna_tadorna)_(W1CDR0001430_BD7).ogg
+- storm petrel: Gunther Tschuch, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mousa_Hydrobates_pelagicus.wav
+- pied flycatcher: Vladimir Yu. Arkhipov, Arkhivov, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Ficedula_hypoleuca.ogg
+- grey heron: Joost van Bruggen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ardea_cinerea_-_Grey_Heron_XC432922.mp3
+- ringed plover: Aubrey John Williams / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Ringed_Plover_(Charadrius_hiaticula)_(W1CDR0001530_BD2).ogg
+- black-tailed godwit: Sudipto Roy, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Limosa_limosa_-_Black-tailed_Godwit_XC129141.ogg
+- black guillemot: Gunther Tschuch, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Papa_Westray_Cepphus_grylle.wav
+- yellow wagtail: Joost van Bruggen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Motacilla_flava_-_Western_Yellow_Wagtail_XC432920.mp3
+- cuckoo: Benoît Van Hecke, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Cuculus_canorus_-_Common_Cuckoo_XC542432.mp3
+- gadwall: Joost van Bruggen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Mareca_strepera_-_Gadwall_XC436359.mp3
+- pochard: Noé Ferrari, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Porrón_europeo_·_Aythya_ferina.wav
+- Sandwich tern: Aubrey John Williams / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sandwich_Tern_(Thalasseus_sandvicensis)_(W1CDR0001504_BD9).ogg
+- dipper: Lawrence Shove / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:European_Dipper_(Cinclus_cinclus)_(W1CDR0001383_BD8).ogg
+- common sandpiper: Joost van Bruggen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Actitis_hypoleucos_-_Common_Sandpiper_XC432214.mp3
+- grasshopper warbler: Robert Petersen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Locustella_naevia_-_Common_Grasshopper_Warbler_XC562149.mp3
+- ring-necked parakeet: Marie-Lan Taÿ Pamart, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Psittacula_krameri_-_Rose-ringed_Parakeet_XC474519.mp3
+- corn bunting: Lawrence Shove / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Corn_Bunting_(Emberiza_calandra)_(W1CDR0001392_BD1).ogg
+- red-throated diver: Ryan Hodnett, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Red-throated_Diver_(Smålom)_(Gavia_stellata)_-_Tromsø,_Norway_2023-07-07_(07).mp3
+- raven: Marie-Lan Taÿ Pamart, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Corvus_corax_-_Northern_Raven_XC496700.mp3
+- shoveler: Bubulcus, CC BY 3.0, https://commons.wikimedia.org/wiki/File:Northern_shoveler.ogg
+- whooper swan: Richard Ridgeway / British Library, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Whooper_Swan_(Cygnus_cygnus)_(W_CYGNUS_CYGNUS_R1_C6).ogg
+- barn owl: Joost van Bruggen, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Tyto_alba_-_Western_Barn_Owl_XC433736.mp3
+- great crested grebe: Aubrey John Williams / British Library, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Great_Crested_Grebe_(Podiceps_cristatus)_(W1CDR0001488_BD4).ogg

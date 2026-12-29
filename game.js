@@ -12,6 +12,7 @@ const KEY = 'somerset-birds-2', OLD = 'somerset-birds-1';
 const fresh = () => ({ v: 2, t: 0, seeds: 30, turn: 0, use: 1, best: 0, mood: 0, over: false, right: 0, open: null, b: {} });
 const ok = s => s && s.v === 2 && s.b && Number.isFinite(s.seeds);
 // b[id] = { seen, right, own, paid, alive, missed, know, gap, due, wrote, log, tries, hits, won, lost, when }. mood = 0 fine, 1 night, 2 rain, 3 storm, 4 drought, 5 fire.
+// prized[id] = this bird's prize has been won, prize = a prize won but not yet collected.
 // bad = wrong answers in a row; bait[tier] = bait is out; since[tier] = questions since a bird that isn't in the landscape.
 function upgrade(o) { // birds earned under the first rules are kept
   const s = fresh(); if (!o || o.v !== 1 || !o.b) return null;
@@ -114,11 +115,11 @@ const load = src => new Promise((res, rej) => { const i = new Image(); i.onload 
 const wanted = {};
 const need = id => wanted[id] ||= paintings(id).catch(e => { delete wanted[id]; throw e; });
 // Each file holds several pictures end to end; PACKED has their sizes.
-async function unpack(file, sizes, type) {
-  const r = await fetch(file); if (!r.ok) throw 0; const b = await r.blob(); let at = 0;
+async function unpack(file, sizes, type, at = 0) {
+  const r = await fetch(file); if (!r.ok) throw 0; const b = await r.blob();
   return sizes.map((n, i) => URL.createObjectURL(b.slice(at, at += n, type(i))));
 }
-const albums = {}, album = id => albums[id] ||= unpack(`photos/${id}.webp`, PACKED[id][1], () => 'image/webp').catch(e => { delete albums[id]; throw e; });
+const albums = {}, album = id => albums[id] ||= unpack(`photos/${PACKED[id][2]?.[0] || id}.webp`, PACKED[id][1], () => 'image/webp', PACKED[id][2]?.[1]).catch(e => { delete albums[id]; throw e; });
 async function paintings(id) {
   const url = await unpack(`birds/${id}.webp`, PACKED[id][0], i => i < 6 ? 'image/webp' : 'image/jpeg'), a = { bg: url[6] };
   const im = await Promise.all(PARTS.map((p, i) => load(url[i])));
@@ -254,7 +255,7 @@ function hud() {
 // The bait gets better with each tier. The pictures come from art3d/bait.py.
 const BAIT = ['Broken worm', 'Worm', 'Strong worm', 'Bucket of worms', 'Worm ray gun'], bait = k => `<img class="w${k}" src="scenes/bait${k}.webp" alt="">`;
 // Bait makes the next look through that pair find a bird that isn't in the landscape. It works once, then can be bought again.
-const baitCost = tier => 100 * tier, away = tier => inTier(tier).filter(i => !B(i).own), baited = tier => !!S.bait?.[tier] && away(tier).length > 0;
+const baitCost = tier => 50 * tier, away = tier => inTier(tier).filter(i => !B(i).own), baited = tier => !!S.bait?.[tier] && away(tier).length > 0;
 function buyBait(k) {
   if (busy || S.over || !inTier(k).length || !unlocked(k) || baited(k) || !away(k).length || S.seeds < baitCost(k)) return;
   S.bait = { ...S.bait, [k]: true }; change(-baitCost(k), $('seeds')); const waiting = S.open && BIRDS[S.open]?.tier === k && !B(S.open).own;
@@ -300,6 +301,7 @@ function choose(tier) {
 
 /* ---------- through the lenses ---------- */
 let cur = null; // {id, mode:'learn'|'quiz', kind:'pick'|'type', wrong, letters, fact, lock}
+const FIRST = 'somerset-birds-photo-first'; let photoFirst = read(FIRST, false) === true; // set in the menu: questions open with a real photo, not the painting
 let quiz = null, photoAt = -1, busy = false, runId = 0;
 const bc = $('bird').getContext('2d');
 function drawBird(now) {
@@ -353,7 +355,7 @@ async function reveal(id, first) {
 }
 
 /* ---------- asking ---------- */
-const letters = s => s.replace(/[^a-z]/g, '');
+const letters = s => s.toLowerCase().replace(/[^a-z]/g, ''); // capitals count too, as in Canada goose
 function ask(id, mode, kind) {
   const d = BIRDS[id];
   cur = { id, mode, kind, wrong: 0, given: new Set(), fact: false, lock: false, text: '', live: B(id).alive && mode === 'learn', flip: mode === 'quiz' && Math.random() < .5 };
@@ -362,20 +364,28 @@ function ask(id, mode, kind) {
   $('ask1').textContent = kind === 'type' ? 'What’s this bird called?' : 'Which bird is this?';
   $('hint').hidden = mode === 'quiz'; $('hint').disabled = false; $('hint').innerHTML = `${times() > 1 ? 'Hint, ends your streak' : 'Hint'} <span class="key" aria-hidden="true">H</span>`;
   $('opts').hidden = kind === 'type'; $('type').hidden = $('check').hidden = kind !== 'type'; $('skip').hidden = kind !== 'type' || mode === 'quiz';
-  if (kind === 'pick') {
-    const names = shuffle([d.name, ...shuffle([...d.like]).slice(0, 3)]);
-    $('opts').replaceChildren(...names.map((n, i) => { const e = document.createElement('button'); e.dataset.name = n; e.innerHTML = `<span class="key" aria-hidden="true">${i + 1}</span><span>${cap(n)}</span>`; e.onclick = () => answer(n, e); return e; }));
-  } else { $('guess').value = ''; slots(); }
+  $('scope').classList.remove('nine');
+  if (kind === 'pick') choices([d.name, ...shuffle([...d.like]).slice(0, 3)]);
+  else { $('guess').value = ''; slots(); }
   hud(); lens(id); noise(id); Sound.hush();
-  if (mode === 'quiz' && (PHOTOS[id] || []).length) setPhoto(Math.floor(Math.random() * PHOTOS[id].length));
+  if ((mode === 'quiz' || photoFirst) && (PHOTOS[id] || []).length) setPhoto(Math.floor(Math.random() * PHOTOS[id].length));
 }
+function choices(names) {
+  $('opts').replaceChildren(...shuffle(names).map((n, i) => { const e = document.createElement('button'); e.dataset.name = n; e.innerHTML = `<span class="key" aria-hidden="true">${i + 1}</span><span>${cap(n)}</span>`; e.onclick = () => answer(n, e); return e; }));
+}
+function nine() { // the second hint on a written question: nine names to pick from, look-alikes first, then others from its tier
+  const d = BIRDS[cur.id], near = shuffle([...d.like]), more = shuffle(inTier(d.tier).map(i => BIRDS[i].name)).filter(n => n !== d.name && !near.includes(n));
+  cur.nine = true; choices([d.name, ...near, ...more].slice(0, 9)); $('scope').classList.add('nine'); $('opts').hidden = false; $('type').hidden = $('check').hidden = true; $('hintText').hidden = true; $('msg').textContent = '';
+  $('ask1').textContent = 'Which of these is it?'; $('opts').firstChild.focus({ preventScroll: true });
+}
+const hinted = () => cur.given.size + (cur.fact ? 1 : 0) + (cur.nine ? 1 : 0); // how many hints this question has used
 function free() { const n = letters(BIRDS[cur.id].name); return [...n].map((_, i) => i).filter(i => !cur.given.has(i)); }
 function slots() {
   const name = BIRDS[cur.id].name, L = letters(name), t = cur.text, fr = free(); let k = 0;
   const box = $('slots'); box.querySelectorAll('.w').forEach(e => e.remove());
   for (const part of name.split(' ')) {
     const w = document.createElement('span'); w.className = 'w'; w.setAttribute('aria-hidden', 'true');
-    for (const ch of part) { const i = document.createElement('i'); if (!/[a-z]/.test(ch)) { i.className = 'h'; i.textContent = ch; } else { const g = cur.given.has(k), f = fr.indexOf(k); i.textContent = g ? L[k] : t[f] || ''; i.className = g ? 'g' : f === t.length ? 'c' : ''; k++; } w.append(i); }
+    for (const ch of part) { const i = document.createElement('i'); if (!/[a-z]/i.test(ch)) { i.className = 'h'; i.textContent = ch; } else { const g = cur.given.has(k), f = fr.indexOf(k); i.textContent = g ? L[k] : t[f] || ''; i.className = g ? 'g' : f === t.length ? 'c' : ''; k++; } w.append(i); }
     box.insertBefore(w, $('guess'));
   }
 }
@@ -394,7 +404,7 @@ const FADE = 2, wrote = id => B(id).wrote ?? (B(id).alive ? Math.max(1, B(id).ri
 // Right answers in a row without a hint: once there are STREAK of them, the next pays 1.1 times as much, then 1.2, up to 3.
 // A wrong answer, a skip or a hint starts the count again.
 const STREAK = 2, MOST = 3, times = () => { const n = S.streak || 0; return n < STREAK ? 1 : Math.min(MOST, (10 + n - STREAK + 1) / 10); };
-const reward = () => Math.round(prize() * times()), prize = () => { const t = tierOf(cur.id), full = cur.kind === 'type' ? Math.max(t.pick, t.type - FADE * wrote(cur.id)) : t.pick, hints = cur.given.size + (cur.fact ? 1 : 0); return Math.max(Math.ceil(full / 10), Math.round(full * (1 - hints / 3))); };
+const reward = () => Math.round(prize() * times()), prize = () => { const t = tierOf(cur.id), full = cur.kind === 'type' ? Math.max(t.pick, t.type - FADE * wrote(cur.id)) : t.pick, hints = hinted(); return Math.max(Math.ceil(full / 10), Math.round(full * (1 - hints / 3))); };
 // A wrong answer takes a fixed number of seeds, plus a small percentage of the bank from tier 2 up.
 const loss = id => { const t = tierOf(id); return t.wrong + Math.round(S.seeds * t.cut / 100); };
 const worth = () => { $('where').textContent = `Right +${reward()}, wrong −${loss(cur.id)}`; $('streak').hidden = times() === 1; $('streak').textContent = times() > 1 ? `${S.streak} in a row: seeds ×${times()}` : ''; };
@@ -417,9 +427,14 @@ const maxGiven = () => Math.floor(letters(BIRDS[cur.id].name).length / 2);
 $('hint').onclick = () => {
   if (busy || cur.lock) return; const d = BIRDS[cur.id], n = letters(d.name), h = $('hintText'); h.hidden = false;
   if (S.streak) { S.streak = 0; save(); }
+  if (cur.kind === 'type') { // a random letter, then nine choices
+    h.hidden = true; if (cur.given.size) { nine(); $('hint').disabled = true; $('hint').textContent = 'No more hints'; }
+    else { cur.given.add(pick(free())); cur.text = ''; $('guess').value = ''; slots(); $('hint').textContent = 'Next hint: nine choices'; if (matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true }); }
+    worth(); return;
+  }
   if (!cur.fact) { cur.fact = true; h.textContent = d.fact; $('hint').textContent = 'Next hint: a letter'; worth(); return; }
   const next = [0, ...shuffle([...n].map((_, i) => i))].find(i => !cur.given.has(i)); cur.given.add(next);
-  if (cur.kind === 'type') { cur.text = ''; $('guess').value = ''; slots(); } else { let k = 0; h.textContent = d.fact + '  ' + [...d.name].map(c => /[a-z]/.test(c) ? (cur.given.has(k++) ? c.toUpperCase() : '_') : c === ' ' ? '\u2003' : c).join(' '); }
+  { let k = 0; h.textContent = d.fact + '  ' + [...d.name].map(c => /[a-z]/i.test(c) ? (cur.given.has(k++) ? c.toUpperCase() : '_') : c === ' ' ? '\u2003' : c).join(' '); }
   if (cur.given.size >= maxGiven()) { $('hint').disabled = true; $('hint').textContent = 'No more hints'; } else $('hint').textContent = 'Another letter';
   worth();
 };
@@ -428,12 +443,12 @@ const EASE = ['The sun is out again.', 'The rain has stopped, but it’s still d
 async function answer(n, btn) {
   if (busy || cur.lock) return; const { id, mode, kind } = cur, d = BIRDS[id], t = tierOf(id), right = n === d.name;
   if (mode === 'quiz') return quizAnswer(right, btn);
-  cur.lock = true; const b = S.b[id] = { ...B(id), seen: 1, missed: !right }; S.turn++; plan(id, right, cur.fact || cur.given.size > 0); S.open = null; last = id; let news = '', crisis = false; ended = 0;
+  cur.lock = true; const b = S.b[id] = { ...B(id), seen: 1, missed: !right }; S.turn++; plan(id, right, hinted() > 0); const wrote1 = kind === 'type' && !cur.nine; S.open = null; last = id; let news = '', crisis = false; ended = 0;
   if (right) {
-    const earn = reward(); S.streak = cur.fact || cur.given.size ? 0 : (S.streak || 0) + 1; const woke = kind === 'type' && !b.alive, calm = S.mood > 0;
-    if (kind === 'type') b.wrote = wrote(id) + 1; b.right++; S.right++; if (woke) b.alive = true;
-    news = calm ? EASE[S.mood - 1] : woke ? 'You brought it to life. Look for it in the landscape.' : '';
-    note(id, cur.fact || cur.given.size ? 'h' : 'r', earn); if (btn) btn.className = 'yes'; change(earn, btn || $('slots'), false, 'right');
+    const earn = reward(); S.streak = hinted() ? 0 : (S.streak || 0) + 1; const woke = wrote1 && !b.alive, calm = S.mood > 0;
+    if (wrote1) b.wrote = wrote(id) + 1; b.right++; S.right++; if (woke) b.alive = true;
+    news = calm ? EASE[S.mood - 1] : woke ? 'You brought it to life. Look for it in the landscape.' : cur.nine && !b.alive ? 'Write its name next time to bring it to life.' : '';
+    note(id, hinted() ? 'h' : 'r', earn); if (btn) btn.className = 'yes'; change(earn, btn || $('slots'), false, 'right');
     if (b.alive && b.own) { cur.happy = true; setPhoto(-1); act(id, 'flap', 150); setTimeout(() => cur?.id === id && act(id, 'feed'), 1700); setTimeout(() => cur?.id === id && act(id, 'look'), 4600); }
   } else {
     if (btn) { btn.className = 'no'; [...$('opts').children].find(e => e.dataset.name === d.name).className = 'yes'; }
@@ -456,17 +471,17 @@ function finish(right, news, crisis) {
   $('streak').hidden = true; $('dStreak').textContent = right ? times() > 1 ? `${S.streak} in a row. Your next right answer pays ×${times()}${times() === MOST ? ', the most there is' : ''}.` : '' : ended >= STREAK ? `That ends your streak of ${ended}.` : ''; $('dStreak').hidden = !$('dStreak').textContent;
   $('dNews').hidden = !$('dNews').textContent; $('dNews').className = crisis ? 'bad' : '';
   const sell = right && cur.kind === 'pick' && !b.own, can = S.seeds >= t.buy; $('buy').hidden = !sell; $('buy').disabled = !can;
-  $('buyText').textContent = can ? `${seedsText(t.buy)}, leaves you ${S.seeds - t.buy}` : `${seedsText(t.buy)}, you have ${S.seeds}`;
+  $('buyText').textContent = (can ? `${seedsText(t.buy)}, leaves you ${S.seeds - t.buy}` : `${seedsText(t.buy)}, you have ${S.seeds}`) + (prizeFor(id) ? `. Wins you ${seedsText(prizeFor(id))}!` : '');
   $('homeText').textContent = crisis ? 'See what’s happening' : 'Choose what to look through';
   $('next').hidden = crisis; $('next').disabled = S.seeds < now.look; $('nextText').textContent = `${S.use > 3 ? 'Same camera' : 'Same binoculars'}, ${now.look ? seedsText(now.look) : 'free'}`;
   $('back').focus({ preventScroll: true });
 }
 $('buy').onclick = async () => {
   if (busy || $('done').hidden) return; const id = cur.id, t = tierOf(id); if (B(id).own || S.seeds < t.buy) return;
-  busy = true; $('buy').disabled = true; S.b[id] = { ...B(id), own: true, paid: t.buy, alive: false, when: Date.now() }; const spare = S.bait?.[BIRDS[id].tier] && !away(BIRDS[id].tier).length ? baitCost(BIRDS[id].tier) : 0; if (spare) S.bait = { ...S.bait, [BIRDS[id].tier]: false }; // bait left over when the tier is complete is paid back
+  busy = true; $('buy').disabled = true; S.b[id] = { ...B(id), own: true, paid: t.buy, alive: false, when: Date.now() }; if (prizeFor(id)) S.prize = id; const spare = S.bait?.[BIRDS[id].tier] && !away(BIRDS[id].tier).length ? baitCost(BIRDS[id].tier) : 0; if (spare) S.bait = { ...S.bait, [BIRDS[id].tier]: false }; // bait left over when the tier is complete is paid back
   change(spare - t.buy, $('seeds2')); await wait(still.matches ? 300 : 950); busy = false;
-  home(); arrive(id); const up = BIRDS[id].tier + 1, opens = up < 6 && homed(up - 1) === NEED;
-  say(opens ? `<b>${NEED} birds from tier ${up - 1} have moved in.</b> ${inTier(up).length ? `You can now use the ${TIERS[up - 1].name.toLowerCase()}.` : `The ${TIERS[up - 1].name.toLowerCase()} will open when its birds arrive.`}` : `<b>The ${BIRDS[id].name} has moved in.</b> Next time you see one, write its name to bring it to life.`);
+  home(); arrive(id); prizeSoon(); const up = BIRDS[id].tier + 1, opens = up < 6 && homed(up - 1) === NEED;
+  say(moved = opens ? `<b>${NEED} birds from tier ${up - 1} have moved in.</b> ${inTier(up).length ? `You can now use the ${TIERS[up - 1].name.toLowerCase()}.` : `The ${TIERS[up - 1].name.toLowerCase()} will open when its birds arrive.`}` : `<b>The ${BIRDS[id].name} has moved in.</b> Next time you see one, write its name to bring it to life.`);
 };
 async function turn(tier) {
   if (busy || S.over || !inTier(tier).length || !unlocked(tier)) return; const t = TIERS[tier - 1]; if (S.seeds < t.look) return;
@@ -477,8 +492,40 @@ async function turn(tier) {
   await reveal(id, first); if (cur?.id === id && !cur.lock) Sound.bird(id); if (cur?.kind === 'type' && matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true });
 }
 $('next').onclick = () => turn(S.use); $('back').onclick = () => home();
-function home() { Sound.hush(); runId++; busy = false; const id = cur?.id; cur = null; quiz = null; guest = null; $('scope').hidden = true; $('dock').hidden = false; dirty = true; hud(); welcome(); weather(); if (id) pan(id, true); if (S.over) setTimeout(gameOver, still.matches ? 600 : 3200); }
+function home() { Sound.hush(); runId++; busy = false; const id = cur?.id; cur = null; quiz = null; guest = null; $('scope').hidden = true; $('dock').hidden = false; dirty = true; hud(); welcome(); weather(); if (id) pan(id, true); prizeSoon(); if (S.over) setTimeout(gameOver, still.matches ? 600 : 3200); }
 $('leave').onclick = home;
+
+/* ---------- prizes: a crowd favourite or an eagle brings seeds when it moves in ----------
+   Each bird pays once in a game, so selling it and buying it back wins nothing. The prize waits in S.prize until the
+   landscape is on screen, so it can't be lost by closing the page or going straight to the next bird. */
+const LOVED = ['kingfisher', 'robin', 'barnowl', 'redkite', 'avocet'], eagle = id => BIRDS[id].name.endsWith(' eagle');
+const prizeFor = id => S.prized?.[id] ? 0 : eagle(id) ? 1000 : LOVED.includes(id) ? 500 : 0;
+let prizeTimer = 0, moved = '';
+function prizeSoon() { clearTimeout(prizeTimer); if (S.prize) prizeTimer = setTimeout(payPrize, landing ? FLY + 250 : 700); }
+function payPrize() {
+  const id = S.prize, n = BIRDS[id] ? prizeFor(id) : 0; if (!id || visit || S.over || !$('scope').hidden || !$('start').hidden) return;
+  if (document.querySelector('.sheet:not([hidden])')) { prizeTimer = setTimeout(payPrize, 700); return; } // wait until the landscape can be seen
+  S.prize = ''; if (!n) return save(); S.prized = { ...S.prized, [id]: true }; S.seeds += n; save();
+  const name = BIRDS[id].name; say(`<b>${eagle(id) ? `A ${name}!` : `Everyone loves a ${name}!`}</b> It brought you ${seedsText(n)}. ${moved}`); moved = ''; Sound.prize(n); blast(id, n);
+}
+function blast(id, n) { // seeds burst out of the bird, hang in the air, then stream into the seed bank
+  const w = BIRDS[id].at, st = $('stage').getBoundingClientRect(), u = st.width / 1920, big = n > 500, box = $('chip'), at = box.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2;
+  const x = Math.min(innerWidth - 30, Math.max(30, st.left + w[0] * u)), y = Math.min(innerHeight - 60, Math.max(70, st.top + (w[1] - w[2] * 130) * u)), run = ++countRun, start = shown, add = e => { $('bits').append(e); return e; };
+  const tag = add(document.createElement('span')); tag.className = 'prize'; tag.innerHTML = `<b>+${n.toLocaleString('en-GB')}</b> ${eagle(id) ? 'Eagle prize' : 'Crowd favourite'}`;
+  const half = tag.offsetWidth / 2 + 10, high = y > 230 ? -120 : 60; tag.style.left = Math.min(innerWidth - half, Math.max(half, x)) + 'px'; tag.style.top = y + 'px';
+  if (still.matches) { tag.style.transform = `translate(-50%,${high}px)`; shown = S.seeds; hud(); setTimeout(() => tag.remove(), 3000); return; }
+  const go = (e, k, o) => e.animate(k, { fill: 'both', ...o }).finished.then(() => e.remove(), () => e.remove());
+  go(tag, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.2)' }, { opacity: 1, transform: `translate(-50%,${high}px) scale(1.25)`, offset: .12 }, { opacity: 1, transform: `translate(-50%,${high}px) scale(1)`, offset: .2 }, { opacity: 1, transform: `translate(-50%,${high}px)`, offset: .85 }, { opacity: 0, transform: `translate(-50%,${high - 24}px)` }], { duration: 3000, easing: 'ease-out' });
+  for (let i = 0; i < (big ? 3 : 2); i++) { const e = add(document.createElement('i')); e.className = 'boom'; e.style.left = x + 'px'; e.style.top = y + 'px'; go(e, [{ opacity: 1, transform: 'translate(-50%,-50%) scale(.1)' }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1)' }], { duration: 750, delay: i * 170, easing: 'ease-out' }); }
+  const count = big ? 90 : 50, far = Math.min(innerWidth * .4, big ? 330 : 230), first = 1500, gap = big ? 13 : 16;
+  for (let i = 0; i < count; i++) {
+    const e = add(document.createElement('span')); e.className = 'bit'; e.innerHTML = SEED; const a = i * 2.39996, r = far * (.3 + .7 * Math.sqrt((i + .5) / count)), dx = x + Math.cos(a) * r, dy = y + Math.sin(a) * r * .75 - 30, spin = (Math.random() - .5) * 900, s = .9 + Math.random() * .8;
+    go(e, [{ transform: `translate(${x}px,${y}px) scale(.1)`, easing: 'cubic-bezier(.1,.8,.3,1)' }, { transform: `translate(${dx}px,${dy}px) rotate(${spin * .5}deg) scale(${s})`, offset: .32, easing: 'ease-in-out' }, { transform: `translate(${dx + Math.cos(a) * 12}px,${dy + 34}px) rotate(${spin * .7}deg) scale(${s})`, offset: .52, easing: 'ease-in' }, { transform: `translate(${cx}px,${cy}px) rotate(${spin}deg) scale(.5)` }], { duration: first, delay: i * gap });
+  }
+  const run2 = count * gap; box.animate([{ transform: 'none' }, { transform: 'scale(1.14)' }, { transform: 'none' }], { duration: 230, delay: first - 60, iterations: Math.ceil(run2 / 230) });
+  const t0 = performance.now() + first - 60, step = now => { if (run !== countRun) return; const q = Math.min(1, Math.max(0, (now - t0) / run2)); shown = Math.round(start + (S.seeds - start) * q); counters(shown); if (q < 1) requestAnimationFrame(step); else hud(); }; requestAnimationFrame(step);
+  setTimeout(() => { if (run === countRun) { shown = S.seeds; hud(); } }, first + run2 + 400); // in case the page was in the background
+}
 
 /* ---------- seeds: every gain and loss is shown ---------- */
 // The weather: three wrong answers in a row, or running out of seeds, brings night. From then on each wrong answer moves
@@ -721,7 +768,7 @@ function unland(t, roof) { // null if there is nothing to visit
 }
 function visitTo(r) { // r is a leaderboard row, or null to come home
   visit = r && r.land; watching = diner = landing = settling = leaving = null; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
-  $('hud').hidden = $('tray').hidden = !!visit; $('visit').hidden = !visit; weather(true); hud(); dirty = true; if (!visit) return welcome();
+  $('hud').hidden = $('tray').hidden = !!visit; $('visit').hidden = !visit; weather(true); hud(); dirty = true; if (!visit) { prizeSoon(); return welcome(); }
   const n = Object.keys(visit.b).length; $('vBadge').innerHTML = badge(r.tier) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
   $('world').scrollLeft = (fit.w - innerWidth) / 2; $('vBack').focus({ preventScroll: true });
 }
@@ -750,7 +797,7 @@ function birdList() {
   }));
 }
 $('openBirds').onclick = () => { birdList(); sheet('birds'); };
-function restart() { const best = S.best; const { name, key } = S; S = { ...fresh(), name, key }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = null; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
+function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = null; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
 const menu = sure => { $('menuMain').hidden = sure; $('menuSure').hidden = !sure; sheet('menu'); (sure ? $('keep') : $('menuMain').querySelector('.go')).focus({ preventScroll: true }); };
 $('openMenu').onclick = $('keep').onclick = () => menu(false);
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).click());
@@ -766,7 +813,7 @@ addEventListener('keydown', e => {
   const by = { arrowright: 1, arrowleft: -1 }[k]; if (by && !($('real').hidden && $('real2').hidden)) { e.preventDefault(); turnPhoto(by); return; }
   if (k === 'arrowdown' && !$('hear').hidden) { e.preventDefault(); $('hear').click(); return; }
   if (!$('done').hidden) { if (k === 'b' && !$('buy').hidden) $('buy').click(); if (k === 'n' && !$('next').hidden) $('next').click(); return; }
-  if (cur?.kind === 'pick' && !$('q').hidden) { if (/^[1-4]$/.test(k)) $('opts').children[k - 1]?.click(); if (k === 'h' && !$('hint').hidden) $('hint').click(); }
+  if ((cur?.kind === 'pick' || cur?.nine) && !$('q').hidden) { if (/^[1-9]$/.test(k)) $('opts').children[k - 1]?.click(); if (k === 'h' && !$('hint').hidden) $('hint').click(); }
 });
 
 /* ---------- badges: one for each tier a player can use, from sad to splendid ---------- */
@@ -809,7 +856,7 @@ async function openGame(key, btn) { // from this device or online, whichever is 
   if (btn) btn.disabled = false; if (!s) return failed ? 'offline' : 'none';
   if (s.key !== S.key || s.t !== S.t) adopt(s); play(); return 'ok';
 }
-function play() { startT = S.t; sheet('', false); Sound.wake(); if (S.over) gameOver(); else if (synced === S.key) push(); else sync(); }
+function play() { startT = S.t; sheet('', false); Sound.wake(); if (S.over) gameOver(); else if (synced === S.key) push(); else sync(); prizeSoon(); }
 $('helloForm').onsubmit = async e => {
   e.preventDefault(); const name = tidy($('name').value); if (!name) { $('nameMsg').textContent = 'Type a name first.'; $('name').focus(); return; } if (rude(name)) { $('nameMsg').textContent = 'Please choose a different name.'; $('name').focus(); return; } if ($('begin').disabled) return;
   $('nameMsg').textContent = ''; $('begin').disabled = true; try { await patient(online, 3000); } catch {} $('begin').disabled = false;
@@ -825,6 +872,8 @@ $('loadForm').onsubmit = async e => {
 const copyKey = async (key, out) => { try { await navigator.clipboard.writeText(key); out.textContent = 'Copied'; } catch { out.textContent = 'Couldn’t copy. Select the key and copy it.'; } };
 $('copyKey').onclick = () => copyKey(S.key, $('copied')); $('copyKey2').onclick = () => copyKey(S.key, $('copied2')); $('swap').onclick = () => { push(); title(); };
 for (const w of ['music', 'fx']) { const b = $('snd-' + w), show = () => { b.setAttribute('aria-pressed', Sound.on[w]); b.textContent = `${w === 'music' ? 'Music' : 'Sounds'}: ${Sound.on[w] ? 'on' : 'off'}`; }; b.onclick = () => { Sound.set(w, !Sound.on[w]); show(); }; show(); }
+
+{ const b = $('picFirst'), show = () => { b.setAttribute('aria-pressed', photoFirst); b.textContent = `Shown first: ${photoFirst ? 'photo' : 'painting'}`; }; b.onclick = () => { photoFirst = !photoFirst; write(FIRST, photoFirst); show(); }; show(); }
 
 /* ---------- the leaderboard ---------- */
 const seenRow = new IntersectionObserver(L => L.forEach(e => { if (!e.isIntersecting) return; seenRow.unobserve(e.target); const id = e.target.dataset.id; need(id).then(() => portrait(e.target.getContext('2d'), id)).catch(() => {}); })); // paintings load only for the rows on screen
