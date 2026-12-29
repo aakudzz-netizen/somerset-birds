@@ -1104,6 +1104,12 @@ document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => $(b.data
 $('reset').onclick = () => { const n = owned().length; $('sureText').textContent = `You’ll lose your ${seedsText(S.seeds)}${n ? ` and ${n === 1 ? 'your bird' : `all ${n} birds`} in the landscape` : ''}${Object.keys(shopOf(S)).length ? ' and everything you bought in the store' : ''}, and start again with 30 seeds. You can’t undo this.${S.best ? ' Your best quiz score is kept.' : ''}`; menu(true); };
 $('resetYes').onclick = restart;
 $('again').onclick = restart;
+{ // while an answer is being written, typing goes to its box from anywhere on the page, and a mouse click elsewhere hands the cursor back
+  const answer = () => year.on ? $('yCard').hidden && $('yIn') : !document.querySelector('.sheet:not([hidden])') && !$('scope').hidden && !$('q').hidden && !$('type').hidden && cur?.kind === 'type' && !cur.nine && !cur.lock && $('guess');
+  const hand = () => { const b = answer(); if (b && document.activeElement !== b) b.focus({ preventScroll: true }); };
+  addEventListener('keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && (/^\p{L}$/u.test(e.key) || e.key === 'Backspace')) hand(); }, true);
+  addEventListener('click', e => { if (e.detail && matchMedia('(hover:hover)').matches) setTimeout(hand); }); // not on touch screens, where it would keep opening the keyboard
+}
 addEventListener('keydown', e => {
   if (year.on || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const open = document.querySelector('.sheet:not([hidden])'), k = e.key.toLowerCase();
   if (visit && !open) { if (k === 'escape') $('vBack').click(); return; }
