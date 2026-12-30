@@ -886,15 +886,56 @@ function string(text) { // where the wires and bulbs go, in the landscape's own 
     while (p !== undefined) { left.delete(p); if (run >= step && bulbs.every(b => gap(b, p) >= step * .72)) { bulbs.push(p); run = 0; } const q = next(p)[0]; if (q !== undefined) { run += gap(p, q); line.push(q); } p = q; } if (line.length > 3) wires.push(line); }
   const at = i => [x + i % W / S6, y + (i / W | 0) / S6]; return strung = { text, r: step / S6, bulbs: bulbs.map(at), wires: wires.map(l => l.map(at)) };
 }
-function writing(c, text, glow = GLOW[0]) {
+function writing(c, text, glow = GLOW[0], hex = '') {
   if (!text) return; const { r, bulbs, wires } = string(text); c.save(); c.lineCap = c.lineJoin = 'round'; c.strokeStyle = 'rgba(38,26,12,.55)'; c.lineWidth = .8; for (const l of wires) { c.beginPath(); for (const [u, v] of l) c.lineTo(u, v + .5); c.stroke(); }
   const disc = (u, v, R, L) => { const q = c.createRadialGradient(u, v, 0, u, v, R); for (const [p, k] of L) q.addColorStop(p, k); c.fillStyle = q; c.fillRect(u - R, v - R, 2 * R, 2 * R); };
-  c.globalCompositeOperation = 'screen'; for (const [u, v] of bulbs) disc(u, v + .6, r * (2.2 + 1.9 * glow), [[0, `rgba(255,178,82,${.3 - .17 * glow})`], [.4, `rgba(255,150,50,${.1 - .045 * glow})`], [1, 'rgba(255,130,30,0)']]);
-  c.globalCompositeOperation = 'source-over'; for (const [u, v] of bulbs) disc(u, v, r * .44, [[0, '#fffef6'], [.45, '#fff0c4'], [.85, '#ffc766'], [1, 'rgba(226,140,40,0)']]); c.restore();
+  const own = hex && rgb(hex), up = own && Math.max(1, 150 / Math.max(1, ...own)), q = own && own.map(v => Math.min(255, Math.round(v * up) || 0)), at = (k, a) => `rgba(${q.map(v => Math.round(v + (255 - v) * k))},${a})`; // even the darkest colour still gives some light
+  c.globalCompositeOperation = 'screen'; for (const [u, v] of bulbs) disc(u, v + .6, r * (2.2 + 1.9 * glow), q ? [[0, at(.12, .34 - .17 * glow)], [.4, at(0, .13 - .05 * glow)], [1, at(0, 0)]] : [[0, `rgba(255,178,82,${.3 - .17 * glow})`], [.4, `rgba(255,150,50,${.1 - .045 * glow})`], [1, 'rgba(255,130,30,0)']]);
+  c.globalCompositeOperation = 'source-over'; for (const [u, v] of bulbs) disc(u, v, r * .44, q ? [[0, at(.8, 1)], [.4, at(.45, 1)], [.85, at(.05, 1)], [1, at(0, 0)]] : [[0, '#fffef6'], [.45, '#fff0c4'], [.85, '#ffc766'], [1, 'rgba(226,140,40,0)']]); c.restore();
 }
 const signs = $('sign'); let signed = ''; // the sign has its own canvas, three times as sharp, so it stays bright when the weather dims the birds
-function hang() { const t = shopOf(view()).roof || '', m = visit ? 0 : S.mood, k = t + '|' + m; if (signed === k) return; signed = k; const c = signs.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, signs.width, signs.height); c.setTransform(3, 0, 0, 3, -SIGN[0] * 3, -SIGN[1] * 3); writing(c, t, GLOW[m]); }
+function hang() { const t = shopOf(view()).roof || '', m = visit ? 0 : S.mood, hue = tintOf('roof'), k = t + '|' + m + '|' + hue; if (signed === k) return; signed = k; const c = signs.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, signs.width, signs.height); c.setTransform(3, 0, 0, 3, -SIGN[0] * 3, -SIGN[1] * 3); writing(c, t, GLOW[m], hue); }
 document.fonts?.load('400 60px Gabarito').then(() => { strung = {}; signed = ''; hang(); }, () => {});
+
+/* ---------- colours: one part of every store item can be painted ----------
+   S.shop.tint = { car: '1f4fd8' } holds the chosen colours; an item that isn't there has its own. DYE in data.js (art/dye.py) says for each item where it is in its sheet, its own
+   colour, how it takes a new one, and how bright it is in each weather. scenes/dye.webp holds a stencil for each, white where the colour goes, laid end to end (three pictures for a car).
+   'paint' is for the cars, which come with a picture in white paint and one in black: every colour is mixed from the two, so that what the car reflects stays. 'coat' keeps the shine on top of a coloured surface, 'plain' is for things that were white or grey, and 'shades' turns every colour in a pattern into a shade of the new one. */
+const PAINT = 5, tintOf = (k, s = shopOf(view())) => /^[0-9a-f]{6}$/.test(s.tint?.[k]) ? s.tint[k] : '';
+const LINEAR = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4), SCREEN = Uint8ClampedArray.from({ length: 4097 }, (_, i) => 255 * ((i /= 4096) <= .0031308 ? i * 12.92 : 1.055 * i ** (1 / 2.4) - .055) + .5);
+const rgb = hex => [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16)), light = hex => rgb(hex).map(v => LINEAR[v]), show = v => SCREEN[Math.round(4096 * (v < .7 ? Math.max(0, v) : .7 + .3 * Math.tanh((v - .7) / .3)))]; // very bright paint fades softly to white
+const stencils = {}; let stencilFile = null; // the stencils that are ready: { w, h, a }
+function stencil(k) {
+  const p = stencils[k] ||= (async () => { const L = Object.keys(DYE); stencilFile ||= unpack('scenes/dye.webp', L.map(i => DYE[i].size), () => 'image/webp').catch(e => { stencilFile = null; throw e; });
+    const im = await load((await stencilFile)[L.indexOf(k)]), x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), w = x.canvas.width = im.width, all = x.canvas.height = im.height, car = DYE[k].how === 'paint', h = car ? all / 3 : all; x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, w, all).data, a = new Uint8Array(w * h), from = (all - h) * w; for (let i = 0; i < a.length; i++) a[i] = d[(from + i) * 4]; p.ready = { w, h, a, d: car && d }; dirty = true; return p.ready; })();
+  p.catch(() => { if (stencils[k] === p) delete stencils[k]; }); return p;
+}
+function recolour(k, hex, im, sx, sy, sw, sh, mx, my, m = 0) { // a piece of a picture in the new colour. mx, my is where the piece is in the stencil, m the weather
+  const { w, h, a, d: both } = stencils[k].ready, d = DYE[k], x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.canvas.width = sw; x.canvas.height = sh; x.drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+  const I = x.getImageData(0, 0, sw, sh), p = I.data, [r1, g1, b1] = light(hex), [r0, g0, b0] = d.mean?.[m] || light(d.c.slice(1)), lum = (r, g, b) => .2126 * r + .7152 * g + .0722 * b, L0 = lum(r0, g0, b0), aa = r0 * r0 + g0 * g0 + b0 * b0, bb = r0 + g0 + b0, det = aa * 3 - bb * bb, lit = d.mean ? d.mean[m].map((v, i) => Math.min(2, v / d.mean[0][i])) : [1, 1, 1], haze = (d.haze || []).map((v, i) => v * lit[i]), mist = d.haze ? .2 : 0;
+  for (let j = 0; j < sh; j++) { const v = my + j; if (v < 0 || v >= h) continue; for (let i = 0; i < sw; i++) {
+    const u = mx + i; if (u < 0 || u >= w) continue; const t = a[v * w + u] / 255, o = (j * sw + i) * 4; if (t < .02 || !p[o + 3]) continue; const r = LINEAR[p[o]], g = LINEAR[p[o + 1]], b = LINEAR[p[o + 2]]; let R, G, B; if (d.how === 'paint') { const n = (v * w + u) * 4, black = n + w * h * 4, mix = (i, c) => LINEAR[both[black + i]] + (LINEAR[both[n + i]] - LINEAR[both[black + i]]) * c * 1.06; R = mix(0, r1); G = mix(1, g1); B = mix(2, b1); }
+    else if (d.how === 'coat') { const pc = r * r0 + g * g0 + b * b0, ps = r + g + b; let D = (3 * pc - bb * ps) / det, S = (aa * ps - bb * pc) / det; if (S < 0) { S = 0; D = pc / aa; } if (D < 0) { D = 0; S = ps / 3; } R = r + D * (r1 - r0); G = g + D * (g1 - g0); B = b + D * (b1 - b0); }
+    else if (d.how === 'plain') { const q = (c, c0, c1) => { const s = c / c0; return s > 1.3 ? 1.3 * c1 + (s - 1.3) * c0 : s * c1; }; R = q(r, r0, r1); G = q(g, g0, g1); B = q(b, b0, b1); }
+    else { const s = lum(r, g, b) / L0; if (d.mean) { R = r1 * s * lit[0]; G = g1 * s * lit[1]; B = b1 * s * lit[2]; if (mist) { R += (haze[0] - R) * mist; G += (haze[1] - G) * mist; B += (haze[2] - B) * mist; } } else { const q = Math.min(1, s), e = Math.min(1, Math.max(0, s - 1) / d.top) * .72; R = r1 * q + (1 - r1) * e; G = g1 * q + (1 - g1) * e; B = b1 * q + (1 - b1) * e; } }
+    p[o] += (show(R) - p[o]) * t; p[o + 1] += (show(G) - p[o + 1]) * t; p[o + 2] += (show(B) - p[o + 2]) * t;
+  } }
+  x.putImageData(I, 0, 0); return x.canvas;
+}
+const coats = {}; let trial = null; // the last colour each thing was painted; and { k, hex } while a colour is only being tried
+function cel(k, im, x, y, w, h) { // one picture from a sheet, in the colour it has now: what to give drawImage
+  const hex = trial ? trial.k === k ? trial.hex : tintOf(k, shopOf(S)) : tintOf(k); if (!hex) return [im, x, y, w, h]; const p = stencils[k]; if (!p?.ready) { stencil(k).catch(() => {}); return [im, x, y, w, h]; }
+  const [X, Y, W, H] = DYE[k].at; if (trial?.k === k) return [recolour(k, hex, im, x, y, w, h, x - X, y - Y), 0, 0, w, h];
+  if (coats[k]?.hex !== hex) coats[k] = { hex, cv: recolour(k, hex, im, X, Y, W, H, 0, 0) }; return [coats[k].cv, x - X, y - Y, w, h];
+}
+const IN = { hills: ['hills', 'both'], trees: ['trees'], cliff: ['cliff'], pond: ['pond'], house: ['house'] }; // which pictures of the landscape each upgrade's colour is in
+const land = {}; // the upgrades' pictures in their new colours
+function painted(f, im, m, tint) { // the picture f of the landscape in weather m
+  const [X, Y, w, h] = PLOT[f], src = m ? SHEET[f] : [0, 0], k = UPS.find(i => IN[i].includes(f)), hex = tint?.[k]; if (!hex || k === 'pond' && m > 3) return [im, ...src, w, h]; // the lilies are gone in a drought
+  const key = f + m, id = hex, trying = trial?.k === k; if (!trying && land[key]?.id === id) return [land[key].cv, 0, 0, w, h]; const [x, y, W, H] = DYE[k].at, cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.width = w; cv.height = h; c.drawImage(im, ...src, w, h, 0, 0, w, h); const l = Math.max(0, x - X), t = Math.max(0, y - Y), pw = Math.min(w, x + W - X) - l, ph = Math.min(h, y + H - Y) - t;
+  c.clearRect(l, t, pw, ph); c.drawImage(recolour(k, hex, im, src[0] + l, src[1] + t, pw, ph, X + l - x, Y + t - y, m), l, t); if (!trying) land[key] = { id, cv }; return [cv, 0, 0, w, h];
+}
+const landTint = s => Object.fromEntries(UPS.map(k => [k, s[k] && tintOf(k, s)]).filter(e => e[1]));
 
 /* The landscape upgrades are pictures with soft edges laid over the landscape, one set for each weather (art/upgrades.py).
    Fine weather has a file for each; the others have one file each with every upgrade in it. "both" is the hills behind the new trees. */
@@ -902,10 +943,10 @@ const UPS = ['hills', 'trees', 'cliff', 'pond', 'house'], PLOT = { hills: [100, 
 const SHEET = { trees: [0, 0], pond: [0, 860], cliff: [0, 1220], both: [1330, 0], hills: [1330, 470], house: [1330, 940] };
 const layers = s => { const both = s.hills && s.trees; return UPS.filter(k => s[k] && !(both && k === 'hills')).flatMap(k => both && k === 'trees' ? ['trees', 'both'] : [k]); };
 const sheets = {}, plot = f => sheets[f] ||= load(`scenes/up-${f}.webp`).catch(e => { delete sheets[f]; throw e; });
-async function lay(c, L, m) { const I = await Promise.all(L.map(k => plot(m ? MOODS[m] : k))); return () => L.forEach((k, i) => c.drawImage(I[i], ...(m ? SHEET[k] : [0, 0]), PLOT[k][2], PLOT[k][3], ...PLOT[k])); }
+async function lay(c, L, m, tint = {}) { const [I] = await Promise.all([Promise.all(L.map(k => plot(m ? MOODS[m] : k))), ...Object.keys(tint).map(stencil)]); return () => L.forEach((k, i) => c.drawImage(...painted(k, I[i], m, tint), ...PLOT[k])); }
 async function dress(cv) { // lays the bought upgrades over one picture of the landscape
-  const L = layers(shopOf(view())), key = L.join(); if (cv.dataset.on === key) return; cv.dataset.on = key; const c = cv.getContext('2d');
-  try { const draw = await lay(c, L, +cv.dataset.m); if (cv.dataset.on !== key) return; c.clearRect(0, 0, 1920, 1080); draw(); if (cv.dataset.m === '0') { depth = null; dirty = true; } } catch { if (cv.dataset.on === key) cv.dataset.on = '?'; }
+  const L = layers(shopOf(view())), tint = landTint(shopOf(view())), key = [L.join(), ...Object.entries(tint).map(e => e.join(' '))].join('|'); if (cv.dataset.on === key) return; cv.dataset.on = key; const c = cv.getContext('2d');
+  try { const draw = await lay(c, L, +cv.dataset.m, tint); if (cv.dataset.on !== key) return; c.clearRect(0, 0, 1920, 1080); draw(); if (cv.dataset.m === '0') { depth = null; dirty = true; } } catch { if (cv.dataset.on === key) cv.dataset.on = '?'; }
 }
 const dressAll = () => document.querySelectorAll('.ups').forEach(dress);
 function flow(c, now) { // the waterfall, the fountain and their spray keep moving
@@ -943,7 +984,7 @@ function stroll(now, birds) { // where he is and what he is doing
 function drawSheikh(c, now) {
   const im = props.sheikh?.im, w = sheikh, D = near(); if (!im || !D) return; const H = w.h / CELL.tall, W = H * CELL.w / CELL.h, x0 = w.x - CELL.foot[0] * W, y0 = w.y - CELL.foot[1] * H, X = Math.floor(x0), Y = Math.floor(y0), cw = Math.ceil(W) + 2, ch = Math.ceil(H) + 2, stop = w.stop, t = stop ? now - stop.t0 : 0, sit = stop?.id && t > HOP && t < HOP + MEAL;
   let col = Math.floor(w.go * 8) % 8, line = w.way; if (stop || still.matches) { line = 8; col = !stop?.id ? 0 : sit && (t - HOP) % 1300 > 450 ? 2 : 1; }
-  mc.canvas.width = cw; mc.canvas.height = ch; mc.save(); mc.translate(w.x - X, w.y - Y); mc.scale(w.h * .3, w.h * .06); const g = mc.createRadialGradient(-.15, 0, 0, -.15, 0, 1); g.addColorStop(0, 'rgba(8,18,10,.5)'); g.addColorStop(1, 'rgba(8,18,10,0)'); mc.fillStyle = g; mc.fillRect(-1.2, -1, 2.4, 2); mc.restore(); mc.imageSmoothingQuality = 'high'; mc.drawImage(im, col * CELL.w, line * CELL.h, CELL.w, CELL.h, x0 - X, y0 - Y, W, H);
+  mc.canvas.width = cw; mc.canvas.height = ch; mc.save(); mc.translate(w.x - X, w.y - Y); mc.scale(w.h * .3, w.h * .06); const g = mc.createRadialGradient(-.15, 0, 0, -.15, 0, 1); g.addColorStop(0, 'rgba(8,18,10,.5)'); g.addColorStop(1, 'rgba(8,18,10,0)'); mc.fillStyle = g; mc.fillRect(-1.2, -1, 2.4, 2); mc.restore(); mc.imageSmoothingQuality = 'high'; mc.drawImage(...cel('sheikh', im, col * CELL.w, line * CELL.h, CELL.w, CELL.h), x0 - X, y0 - Y, W, H);
   const I = mc.getImageData(0, 0, cw, ch), d = I.data; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const u = X + x, v = Y + y; if (u >= 0 && v >= 0 && u < 1920 && v < 1080 && D[(v >> 1) * 960 + (u >> 1)] < w.far - 2.5) d[(y * cw + x) * 4 + 3] = 0; } mc.putImageData(I, 0, 0); c.drawImage(mc.canvas, X, Y);
 }
 function drawHawk(c, now) { // the eagle's flight to the glove, its meal and its way home
@@ -955,7 +996,7 @@ function drawHawk(c, now) { // the eagle's flight to the glove, its meal and its
 let canoe = null, glider = null, swirl = null;
 function folk(c, k, way, step, x, y, z = 1, lean = 0) { // one picture of them, standing on x, y
   const f = FOLK[k], im = props.folk?.im; if (!im) return; const [w, h] = f.cell, row = k === 'glider' ? Math.floor(way / 12) : way, col = k === 'glider' ? way % 12 : step;
-  c.save(); c.translate(x, y); if (lean) { c.translate(0, -110 * z); c.rotate(lean); c.translate(0, 110 * z); } c.imageSmoothingQuality = 'high'; c.drawImage(im, col * w, f.y + row * h, w, h, -f.foot[0] * z, -f.foot[1] * z, f.size[0] * z, f.size[1] * z); c.restore();
+  c.save(); c.translate(x, y); if (lean) { c.translate(0, -110 * z); c.rotate(lean); c.translate(0, 110 * z); } c.imageSmoothingQuality = 'high'; c.drawImage(...cel(k, im, col * w, f.y + row * h, w, h), -f.foot[0] * z, -f.foot[1] * z, f.size[0] * z, f.size[1] * z); c.restore();
 }
 function ring(c, x, y, r, a, w = 1.4) { c.strokeStyle = `rgba(240,250,252,${a})`; c.lineWidth = w; c.beginPath(); c.ellipse(x, y, r, r * .24, 0, 0, 7); c.stroke(); }
 const FUME = puff([0, 'rgba(240,242,240,.72)'], [.5, 'rgba(232,236,234,.34)'], [1, 'rgba(225,230,228,0)']);
@@ -995,7 +1036,7 @@ function drawGlider(c, now) {
 /* Pressing the didgeridoo player calls up a murmuration: 15 birds leave their places, swirl together and go home. Birds from the landscape that are alive go first, and starlings from outside make up the number. */
 const DIDGE = 866, FLOCK = 15, SWIRL = { up: 2300, all: 16000 };
 function drawDidge(c, now) {
-  const f = FOLK.didge, im = props.folk?.im, on = swirl && now - swirl.t0 < SWIRL.all - 1500, k = still.matches ? 0 : Math.floor(now / (on ? 95 : 210)) % f.steps; if (im) c.drawImage(im, k * f.cell[0], f.y, ...f.cell, ...f.box); if (!on || still.matches) return;
+  const f = FOLK.didge, im = props.folk?.im, on = swirl && now - swirl.t0 < SWIRL.all - 1500, k = still.matches ? 0 : Math.floor(now / (on ? 95 : 210)) % f.steps; if (im) c.drawImage(...cel('didge', im, k * f.cell[0], f.y, ...f.cell), ...f.box); if (!on || still.matches) return;
   c.save(); c.lineCap = 'round'; for (let i = 0; i < 3; i++) { const q = (now / 900 + i / 3) % 1; c.strokeStyle = `rgba(255,244,214,${.75 * Math.sin(Math.PI * q)})`; c.lineWidth = 2.4; c.beginPath(); c.arc(f.end[0], f.end[1], 8 + 30 * q, 2.0, 3.5); c.stroke(); } c.restore();
 }
 function didgeHit() {
@@ -1017,12 +1058,12 @@ function drawSwirl(c, now, here) {
     paint(c, b.id, x, y, u, b.face, up ? { ...REST, air: true, tilt: Math.max(-16, Math.min(16, (y - r) * 1.6)), flap: .15 + .85 * Math.cos(now / 34 + b.ph) } : REST);
   }
 }
-window.Folk = { get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF }; // only for art/test.html
+window.Folk = { get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF, land: s => landOf(s), unland: (t, r) => unland(t, r) }; // only for art/test.html
 function folkShot(x, k) { // on the store's card
   if (k === 'canoe') { folk(x, 'canoe', 7, 2, 1725, 668, 1.35); const [u, v] = FOLK.canoe.smoke[7][2]; for (let i = 0; i < 6; i++) { const r = 5 + i * 3.2; x.globalAlpha = .9 - i * .13; x.drawImage(FUME, 1725 + u * 1.35 + i * i * .9 - r, 668 + v * 1.35 - i * 9 - r, r * 2, r * 2); } x.globalAlpha = 1; }
-  else if (k === 'glider') { const p = { x: 1040, y: 262, z: 1.12, way: 0 }; trail(x, p, 1, 0); folk(x, 'glider', 23, 0, p.x, p.y, p.z); } else { const f = FOLK.didge; x.drawImage(props.folk.im, 0, f.y, ...f.cell, ...f.box); }
+  else if (k === 'glider') { const p = { x: 1040, y: 262, z: 1.12, way: 0 }; trail(x, p, 1, 0); folk(x, 'glider', 23, 0, p.x, p.y, p.z); } else { const f = FOLK.didge; x.drawImage(...cel('didge', props.folk.im, 0, f.y, ...f.cell), ...f.box); }
 }
-function stand(c, k, pose = 0) { const f = file(k), i = props[f]?.im, b = BOX[f]; if (i) { const n = f === 'cars' ? CARS.length : k.length === 1 ? POSES.length : 1; if (f === 'cars') pose = CARS.indexOf(k); const w = i.width / n; c.drawImage(i, w * pose, 0, w, i.height, ...b); } }
+function stand(c, k, pose = 0) { const f = file(k), i = props[f]?.im, b = BOX[f]; if (i) { const n = f === 'cars' ? CARS.length : k.length === 1 ? POSES.length : 1; if (f === 'cars') pose = CARS.indexOf(k); const w = i.width / n; c.drawImage(...cel(k, i, w * pose, 0, w, i.height), ...b); } }
 /* The person lifts their binoculars now and then to watch one of the birds; a bird now and then flies to the feeder and back. */
 let watching = null, nextWatch = 0, diner = null, nextDiner = 0;
 const HOP = 1500, EAT = 2600; // the flight each way, and one round of pecking
@@ -1077,7 +1118,7 @@ function feederCard() {
 $('freeFeeder').onclick = () => invite('');
 const wares = [
   'Upgrade the landscape',
-  { k: 'cliff', name: 'Cliffs', text: 'Layered red rock with a wide waterfall pouring over the edge and a rainbow in its spray.' },
+  { k: 'cliff', name: 'Cliffs', text: 'Layered red rock with a wide waterfall, a rainbow in its spray and wildflowers along the top.' },
   { k: 'pond', name: 'Pond', text: 'A stone fountain, a wooden jetty, water lilies and koi carp.' },
   { k: 'trees', name: 'Trees', text: 'Giant redwoods tower over the wood, with silver birches, a copper beech and bluebells.' },
   { k: 'hills', name: 'Mountains', text: 'A fairytale castle above its own little town, and crags and thick heather on the moor.' },
@@ -1090,22 +1131,22 @@ const wares = [
   { k: 'm', name: 'A man with binoculars', text: 'He sits in front of the cottage and watches your birds. Press him to bet up to 250 seeds on a bird call.' },
   { k: 'f', name: 'A woman with binoculars', text: 'She sits in front of the cottage and watches your birds. Press her to bet up to 250 seeds on a bird call.' },
   'Cars',
-  { k: 'car', name: 'Porsche', text: 'Bright red, low and fast.' },
-  { k: 'm3', name: 'BMW M3', text: 'Deep blue, with a very big grille.' },
-  { k: 'alfa', name: 'Alfa Romeo jeep', text: 'Dark red, with the famous shield on the front.' },
-  { k: 'lexus', name: 'Lexus NX350', text: 'White, sharp-edged and very quiet.' },
-  { k: 'jimny', name: 'Suzuki jeep', text: 'Small, square and bright yellow. It will go anywhere.' },
-  { k: 'qashqai', name: 'Nissan Qashqai', get text() { return `Burgundy red, with room for a flask and a wet dog. ${price('qashqai') < COST.qashqai ? `Only ${CHEAP.qashqai} seeds until you have ${FEW} birds in your landscape, then ${COST.qashqai}.` : `New players with fewer than ${FEW} birds get it for ${CHEAP.qashqai} seeds.`}`; } },
+  { k: 'car', name: 'Porsche', text: 'Low, loud and fast.' },
+  { k: 'm3', name: 'BMW M3', text: 'Low and wide, with a very big grille.' },
+  { k: 'alfa', name: 'Alfa Romeo jeep', text: 'It has the famous shield on the front.' },
+  { k: 'lexus', name: 'Lexus NX350', text: 'Sharp-edged and very quiet.' },
+  { k: 'jimny', name: 'Suzuki jeep', text: 'Small and square. It will go anywhere.' },
+  { k: 'qashqai', name: 'Nissan Qashqai', get text() { return `It has room for a flask and a wet dog. ${price('qashqai') < COST.qashqai ? `Only ${CHEAP.qashqai} seeds until you have ${FEW} birds in your landscape, then ${COST.qashqai}.` : `New players with fewer than ${FEW} birds get it for ${CHEAP.qashqai} seeds.`}`; } },
   { k: 'getz', name: 'Hyundai Getz', text: 'It has seen better days, but it starts most mornings.' },
   'For the cottage',
-  { k: 'roof', name: 'Lights on the roof', text: 'Up to 15 letters and spaces, strung in small warm lights. New words replace the old.' },
+  { k: 'roof', name: 'Lights on the roof', text: 'Up to 15 letters and spaces, strung in small lights. New words replace the old.' },
   { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed. Press it to choose a bird to stay there, for 200 seeds.' }
 ];
 const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240], cliff: [1130, 150, 790], pond: [560, 610, 560], trees: [0, 0, 1250], hills: [230, 0, 960], house: [730, 430, 440], sheikh: [1080, 610, 215], canoe: [1575, 560, 300], glider: [660, 40, 480], didge: [195, 730, 230] }; // the part of the landscape each card shows: left, top, width
 let backdrop; const ground = () => backdrop ||= load('scenes/world.jpg').catch(e => { backdrop = null; throw e; });
-async function shot(c, k, text) { // the item as it would look in this player's own landscape
-  const up = UPS.includes(k), [l, t, w] = SHOT[k] || SHOT.car, x = c.getContext('2d'), z = c.width / w, put = () => { x.setTransform(z, 0, 0, z, -l * z, -t * z); x.imageSmoothingQuality = 'high'; };
-  try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...shopOf(S), [k]: true } : shopOf(S)), 0), up || k === 'roof' ? 0 : prop(k)]); put(); x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h, p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (FOLK[k]) folkShot(x, k); else if (!up) stand(x, k, k.length === 1 ? 5 : 0); } catch {}
+async function shot(c, k, text, hex, frame) { // the item as it would look in this player's own landscape
+  const up = UPS.includes(k), own = shopOf(S), [l, t, w] = frame || SHOT[k] || SHOT.car, x = c.getContext('2d'), z = c.width / w, put = () => { x.setTransform(z, 0, 0, z, -l * z, -t * z); x.imageSmoothingQuality = 'high'; };
+  try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...own, [k]: true } : own), 0, { ...landTint(own), ...(up && hex !== undefined && { [k]: hex }) }), up || k === 'roof' ? 0 : prop(k), hex && k !== 'roof' ? stencil(k) : 0]); if (c.dataset.hex !== undefined && c.dataset.hex !== hex) return; put(); trial = { k, hex: hex ?? tintOf(k, own) }; if (trial.hex && !up && k !== 'roof' && !stencils[k]?.ready) { trial = null; await stencil(k); trial = { k, hex: tintOf(k, own) }; } x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text, GLOW[0], hex ?? tintOf(k, own)); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(...cel('sheikh', props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h), p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (FOLK[k]) folkShot(x, k); else if (!up) stand(x, k, frame || k.length > 1 ? 0 : 5); } catch {} finally { trial = null; }
 }
 function store() {
   const s = shopOf(S); $('purse').textContent = `You have ${seedsText(S.seeds)}`;
@@ -1113,19 +1154,47 @@ function store() {
     if (typeof w === 'string') { const h = document.createElement('h2'); h.className = 'aisle'; h.textContent = w; return h; } const { k, name, text } = w;
     const c = document.createElement('article'), has = k !== 'roof' && s[k], person = k.length === 1, car = GARAGE.includes(k), swap = person || car, out = has && (person ? sitter(s) === k : car && parked(s) === k), b = document.createElement('button'), can = S.seeds >= price(k); c.className = 'card'; c.dataset.k = k;
     c.innerHTML = `<canvas width="480" height="300" aria-hidden="true"></canvas><div><h2>${name}</h2><p>${text}</p>${k === 'roof' ? `<label for="roofIn">Your words</label><input id="roofIn" maxlength="${ROOFMAX}" autocomplete="off" enterkeyhint="done"><small id="roofMsg" role="status"></small>` : ''}</div>`;
-    b.className = 'go'; b.textContent = out && car ? 'Parked by the cottage' : out || has && !swap ? 'In your landscape' : has ? car ? 'Park this one, free' : 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(price(k))}` : `Costs ${seedsText(price(k))}`; b.disabled = has ? out || !swap : !can; b.onclick = () => purchase(k); c.lastChild.append(b);
+    b.className = 'go'; b.textContent = out && car ? 'Parked by the cottage' : out || has && !swap ? 'In your landscape' : has ? car ? 'Park this one, free' : 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(price(k))}` : `Costs ${seedsText(price(k))}`; b.disabled = has ? out || !swap : !can; b.onclick = () => purchase(k); c.lastChild.append(b); if (k === 'roof' ? s.roof : has) { const d = document.createElement('button'); d.className = 'tint'; d.textContent = 'Change colour'; d.setAttribute('aria-label', `Change colour: ${name}`); d.onclick = () => dyeCard(k); c.lastChild.append(d); }
     const cv = c.firstChild; if (k === 'roof') { const i = c.querySelector('input'), show = () => shot(cv, k, roofText(i.value)); i.value = s.roof || ''; i.oninput = () => { c.querySelector('#roofMsg').textContent = ''; show(); }; i.onkeydown = e => { if (e.key === 'Enter' && !b.disabled) b.click(); }; show(); } else shot(cv, k);
     return c;
   }));
 }
+function spotOf(k) { const box = PLOT[k] || BOX[file(k)]; return box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : k === 'didge' ? 310 : k === 'canoe' ? 1650 : k === 'glider' ? 600 : 950; } // where a phone should look
 function purchase(k) {
   const s = shopOf(S), person = k.length === 1, car = GARAGE.includes(k), has = k !== 'roof' && s[k]; if (busy || S.over || has && !person && !car || !has && S.seeds < price(k)) return; let roof = s.roof; const cost = price(k);
   if (k === 'roof') { roof = roofText($('roofIn').value); const m = !roof ? 'Type some words first.' : rude(roof) ? 'Please choose different words.' : roof === s.roof ? 'That’s already on your roof.' : ''; if (m) { $('roofMsg').textContent = m; $('roofIn').focus(); return; } }
   S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }), ...(car && { parked: k }) }; if (k === 'sheikh') sheikh = null; canoe = k === 'canoe' ? null : canoe; glider = k === 'glider' ? null : glider; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-cost, $('chip'));
-  const box = PLOT[k] || BOX[file(k)], at = box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : k === 'didge' ? 310 : k === 'canoe' ? 1650 : k === 'glider' ? 600 : 950; if (fit.pans) $('world').scrollTo({ left: at / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
+  if (fit.pans) $('world').scrollTo({ left: spotOf(k) / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
   const named = wares.find(w => w.k === k).name;
   say({ cliff: '<b>The cliffs have a waterfall.</b> Look for the rainbow in fine weather.', pond: '<b>The fountain is running.</b>', trees: '<b>The redwoods have grown.</b>', hills: '<b>There’s a castle on the hill.</b> Its windows light up at night.', house: '<b>The wisteria is in flower.</b>', sheikh: `<b>He’s on his way.</b> ${owned().some(eagle) ? 'Watch for your eagle flying to his glove.' : 'When an eagle lives in your landscape, it will fly to his glove.'}`, canoe: '<b>He’s on the water.</b> Watch him paddle up to the cliffs and back.', glider: '<b>He’s in the air.</b> Keep an eye out for his banner.', didge: '<b>He’s sitting under the apple tree.</b> Press him to call up a murmuration.', roof: '<b>Your words are up in lights.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}` }[k] || `<b>The ${named} is parked beside the cottage.</b>`);
 }
+/* The colour wheel. Every change costs PAINT seeds, going back to the item's own colour too. */
+const PART = { cliff: ['Cliffs', 'the wildflowers'], pond: ['Pond', 'the water lily flowers'], trees: ['Trees', 'the apples'], hills: ['Mountains', 'the castle roofs'], house: ['House', 'the wisteria flowers'], roof: ['Lights on the roof', 'the lights'], m: ['Man with binoculars', 'his jumper'], f: ['Woman with binoculars', 'her sun hat'], sheikh: ['Sheikh', 'his long outer robe'], canoe: ['Canoe', 'the canoe'], glider: ['Paraglider', 'the wing'], didge: ['Didgeridoo player', 'his T-shirt'], feeder: ['Bird feeder', 'its roof'] };
+const partOf = k => PART[k] || [wares.find(w => w.k === k).name, 'the paintwork'], CLOSE = { cliff: [1180, 175, 560], pond: [660, 735, 420], trees: [20, 520, 460], hills: [900, 20, 330], house: [745, 495, 330], roof: [770, 440, 360], m: [672, 625, 160], f: [672, 625, 160], feeder: [780, 610, 130], sheikh: [1130, 610, 165] };
+const hsv = (h, s, v) => { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)].map(n => n.toString(16).padStart(2, '0')).join(''); };
+const unhsv = hex => { const [r, g, b] = rgb(hex).map(v => v / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b); return { h: (d ? v === r ? (g - b) / d % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4 : 0) * 60 + (d && (v === r && g < b) ? 360 : 0), s: v ? d / v : 0, v }; };
+const nameOf = ({ h, s, v }) => { if (v < .13) return 'black'; if (s < .1) return v > .88 ? 'white' : v > .5 ? 'light grey' : 'dark grey'; const n = [[12, 'red'], [42, 'orange'], [68, 'yellow'], [160, 'green'], [195, 'turquoise'], [255, 'blue'], [290, 'purple'], [345, 'pink'], [361, 'red']].find(e => h < e[0])[1]; return n === 'orange' && v < .62 ? 'brown' : n === 'red' && s < .55 && v > .7 ? 'pink' : (v < .5 ? 'dark ' : s < .5 && v > .7 ? 'pale ' : '') + n; };
+let mix = null, mixing = 0; // the colour being chosen: { k, h, s, v }
+const mixed = () => hsv(mix.h, mix.s, mix.v), ownColour = k => DYE[k]?.own.slice(1) || 'ffc766';
+function dyeCard(k) {
+  const s = shopOf(S), now = tintOf(k, s), [name, part] = partOf(k); if (k === 'roof' ? !s.roof : !s[k]) return; mix = { k, ...unhsv(now || ownColour(k)) }; delete $('dyeShot').dataset.hex; const c = $('dyeShot').getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 640, 400);
+  $('dyeTitle').textContent = name; $('dyeText').textContent = `Choose a colour for ${part}. Each change costs ${seedsText(PAINT)}, and you have ${seedsText(S.seeds)}.`; $('dyeBack').hidden = !now; $('dyeBack').disabled = S.seeds < PAINT; $('dyeBack').textContent = `Go back to the first colour for ${seedsText(PAINT)}`; mix.old = true; wheel(); sheet('dye');
+}
+function wheel() { // draws the wheel, the dot on it, the button and the picture in the colour chosen
+  const c = $('dyeWheel').getContext('2d'), R = 180, I = c.createImageData(360, 360), d = I.data; for (let y = 0; y < 360; y++) for (let x = 0; x < 360; x++) { const u = x - R + .5, v = y - R + .5, q = Math.hypot(u, v); if (q > R) continue; const h = (Math.atan2(v, u) * 180 / Math.PI + 360) % 360, s = Math.min(1, q / (R - 4)), o = (y * 360 + x) * 4; for (const [i, n] of [[0, 5], [1, 3], [2, 1]]) { const k = (n + h / 60) % 6; d[o + i] = 255 * mix.v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))); } d[o + 3] = 255 * Math.min(1, R - q); } c.putImageData(I, 0, 0);
+  const a = mix.h * Math.PI / 180, hex = mixed(), now = tintOf(mix.k, shopOf(S)), same = mix.old || hex === (now || ownColour(mix.k)), can = S.seeds >= PAINT; $('dyeDot').style.cssText = `left:${50 + 49 * mix.s * Math.cos(a)}%;top:${50 + 49 * mix.s * Math.sin(a)}%;background:#${hex}`; $('dyeWheel').setAttribute('aria-valuetext', nameOf(mix)); $('dyeWheel').setAttribute('aria-valuenow', Math.round(mix.h)); $('dyeLight').value = Math.round(mix.v * 100); $('dyeLight').style.setProperty('--full', '#' + hsv(mix.h, mix.s, 1)); $('dyeLight').setAttribute('aria-valuetext', nameOf(mix));
+  $('dyeGo').disabled = same || !can; $('dyeGo').textContent = !can ? `Costs ${seedsText(PAINT)}` : same ? 'This is its colour now' : `Paint it for ${seedsText(PAINT)}`; const want = same ? now : hex; $('dyeShot').dataset.hex = want; if (!mixing) mixing = requestAnimationFrame(() => { mixing = 0; if (mix) shot($('dyeShot'), mix.k, shopOf(S).roof, $('dyeShot').dataset.hex, CLOSE[mix.k]); });
+}
+function pickAt(e) { const b = $('dyeWheel').getBoundingClientRect(), u = (e.clientX - b.left) / b.width * 2 - 1, v = (e.clientY - b.top) / b.height * 2 - 1; mix.h = (Math.atan2(v, u) * 180 / Math.PI + 360) % 360; mix.s = Math.min(1, Math.hypot(u, v) / .98); mix.old = false; if (mix.v < .15) mix.v = .8; wheel(); }
+$('dyeWheel').onpointerdown = e => { if (!mix) return; e.preventDefault(); $('dyeWheel').focus({ preventScroll: true }); $('dyeWheel').setPointerCapture?.(e.pointerId); pickAt(e); }; $('dyeWheel').onpointermove = e => { if (mix && e.buttons) pickAt(e); };
+$('dyeWheel').onkeydown = e => { const d = { ArrowRight: [6, 0], ArrowLeft: [-6, 0], ArrowUp: [0, .05], ArrowDown: [0, -.05] }[e.key]; if (!d || !mix) return; e.preventDefault(); e.stopPropagation(); mix.h = (mix.h + d[0] + 360) % 360; mix.s = Math.min(1, Math.max(0, mix.s + d[1])); mix.old = false; wheel(); };
+$('dyeLight').oninput = () => { mix.v = $('dyeLight').value / 100; mix.old = false; wheel(); };
+$('dyeShut').onclick = () => { mix = null; store(); sheet('store'); };
+function paintIt(k, hex) { // hex is empty to go back to the item's own colour
+  const s = shopOf(S), now = tintOf(k, s); if (busy || visit || S.over || S.seeds < PAINT || hex === now || !(k === 'roof' ? s.roof : s[k])) return; const tint = { ...s.tint, [k]: hex }; if (!hex) delete tint[k]; S.shop = { ...s, tint }; mix = null; sheet('', false); change(-PAINT, $('chip')); hang(); dirty = true;
+  if (fit.pans) $('world').scrollTo({ left: spotOf(k) / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' }); const [name] = partOf(k); say(`<b>${name}: ${hex ? 'your new colour is on.' : 'back to the first colour.'}</b> You can change it again in the store.`);
+}
+$('dyeGo').onclick = () => { if (mix && !mix.old) paintIt(mix.k, mixed()); }; $('dyeBack').onclick = () => { if (mix) paintIt(mix.k, ''); };
 $('openStore').onclick = () => { store(); sheet('store'); };
 
 /* ---------- visiting another player's landscape: look and listen only ----------
@@ -1135,9 +1204,16 @@ $('openStore').onclick = () => { store(); sheet('store'); };
    The first two are bits in the order of ORDER, four birds to a character, so new birds may only ever be added at its end. */
 const bits = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 4) o += [0, 1, 2, 3].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0).toString(16); return o; };
 const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', qashqai: 'q', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's', canoe: 'n', glider: 'y', didge: 'z' };
-const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh', 'canoe', 'glider', 'didge'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
+/* With colours, the parts are divided by ~ and start with one, birds are packed six to a character to make room, and the last part has three characters for each of worn() in turn, or * for a thing in its own colour. */
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', pack6 = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 6) o += B64[[0, 1, 2, 3, 4, 5].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0)]; return o; };
+const worn = p => ['cliff', 'pond', 'trees', 'hills', 'house', 'roof', sitter(p), 'feeder', parked(p), 'sheikh', 'canoe', 'glider', 'didge'], small6 = hex => { const n = rgb(hex).map(v => Math.round(v / 255 * 63)); return n.map(v => B64[v]).join(''); }, big6 = t => [...t].map(c => Math.round(B64.indexOf(c) / 63 * 255).toString(16).padStart(2, '0')).join('');
+const coloursOf = p => worn(p).map(k => k && p[k] && tintOf(k, p) ? small6(tintOf(k, p)) : '*').join('').replace(/\*+$/, '');
+const landOf = s => { const c = coloursOf(shopOf(s)), t = plainLand(s); if (!c) return t; const [, , things, ...rest] = t.split('.'), guest = rest.find(v => /^[a-z]/.test(v)) || '', years = rest.find(v => /^\d/.test(v)) || ''; return `~${pack6(i => s.b[i]?.own)}~${pack6(i => s.b[i]?.own && s.b[i].alive)}~${things}~${guest}~${years}~${c}`; };
+const plainLand = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh', 'canoe', 'glider', 'didge'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
 const yearText = y => { const t = [1, 2, 3, 4, 5].map(n => Math.min(inTier(n).length, Math.max(0, y?.[n] | 0))).join('-').replace(/(-0)+$/, ''); return t === '0' ? '' : '.' + t; }; // the best big year in each tier, such as ".27-0-12"
 function unland(t, roof) { // null if there is nothing to visit
+  const n = /^~([\w-]{1,60})~([\w-]{1,60})~([a-z1-5]{0,20})~([a-z]{0,30})~([\d-]{0,14})~((?:\*|[\w-]{3}){1,13})$/.exec(typeof t === 'string' ? t : ''); if (n) { const hex = s => { const v = [...s].flatMap(c => [0, 1, 2, 3, 4, 5].map(j => B64.indexOf(c) >> j & 1)).slice(0, ORDER.length); return Array.from({ length: Math.ceil(v.length / 4) }, (_, i) => v.slice(i * 4, i * 4 + 4).reduce((a, b, j) => a + (b << j), 0).toString(16)).join(''); };
+    const o = unland([hex(n[1]), hex(n[2]), n[3], n[4], n[5]].filter((v, i) => i < 3 || v).join('.'), roof), c = n[6].match(/\*|[\w-]{3}/g); if (o) o.shop.tint = Object.fromEntries(worn(o.shop).map((k, i) => [k, c[i]]).filter(e => e[0] && e[1] && e[1] !== '*').map(([k, v]) => [k, big6(v)])); return o; }
   const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([a-z1-5]{0,20})(?:\.([a-z]{1,30}))?(?:\.(\d{1,2}(?:-\d{1,2}){0,4}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
   ORDER.forEach((id, i) => { if (has(m[1], i)) b[id] = { own: true, alive: !!has(m[2], i) }; }); const f = k => m[3].includes(k), r = roofText(typeof roof === 'string' ? roof : '');
   return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', ...Object.fromEntries(Object.keys(LETTERS).filter(k => f(LETTERS[k])).map(k => [k, true])) }, sets: Object.fromEntries([1, 2, 3, 4, 5].filter(n => f(n)).map(n => [n, true])), years: Object.fromEntries((m[5] || '').split('-').map((v, i) => [i + 1, Math.min(inTier(i + 1).length, Number(v) || 0)])) };
