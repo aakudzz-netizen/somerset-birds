@@ -68,7 +68,7 @@ function save() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && timer) { clearTimeout(timer); timer = 0; push(); } });
 function adopt(s) { // make this the game on screen
-  if (visit) visitTo(null); S = s; award(); last = null; landing = null; diner = watching = settling = leaving = sheikh = null; hawk = ''; $('spot').replaceChildren(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
+  if (visit) visitTo(null); S = s; award(); last = null; landing = null; diner = watching = settling = leaving = sheikh = canoe = glider = swirl = null; hawk = ''; $('spot').replaceChildren(); write(KEY, S); if (S.key) { const g = read(GAMES, {}); g[S.key] = S; write(GAMES, g); }
   shown = S.seeds; hud(); weather(true); welcome(); dirty = true;
 }
 async function sync() { // take whichever copy is newer, then keep the online one up to date
@@ -184,15 +184,15 @@ const act = (id, m, delay = 0) => { if (!still.matches) acts[id] = { m, t0: perf
 const fc = $('flock').getContext('2d'); let guest = null, nextAct = 0, lastDraw = 0;
 function drawWorld(now) {
   fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own), pose_ = who ? watcher(now, here) : 0; const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
-  const car = parked(s), man = s.sheikh ? stroll(now, here) : null, _ = man && followSheikh(), back = man && man.y < 668; flow(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); // up the hills and in the field he is behind the car
+  const car = parked(s), man = s.sheikh ? stroll(now, here) : null, _ = man && followSheikh(), back = man && man.y < 668; flow(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); if (swirl && now - swirl.t0 > SWIRL.all) swirl = null; // up the hills and in the field he is behind the car
   const flock = (from, to) => { for (const id of ORDER) {
-    const w = BIRDS[id].at; if (w[1] <= from || w[1] > to || diner?.id === id || guest === id || leaving?.id === id || hawk === id) continue; const b = view().b[id] || {}; if (!b.own) continue;
+    const w = BIRDS[id].at; if (w[1] <= from || w[1] > to || diner?.id === id || guest === id || leaving?.id === id || hawk === id || swirl?.ids.has(id)) continue; const b = view().b[id] || {}; if (!b.own) continue;
     const a = landing?.id === id ? landed(now, w) : null; if (a) { paint(fc, id, w[0] + a.x, w[1] + a.y, w[2], w[3], a.p); continue; }
     paint(fc, id, w[0], w[1], w[2], w[3], b.alive ? pose(id, now) : REST);
   } };
   const seat = () => { if (who) stand(fc, who, pose_); if (s.feeder) stand(fc, 'feeder'); }; let from = -1; // things further down the picture stand nearer to us
-  for (const [y, draw] of [[FRONT, seat], ...(man && !back ? [[man.y, () => drawSheikh(fc, now)]] : [])].sort((a, b) => a[0] - b[0])) { flock(from, y); draw(); from = y; } flock(from, 9999); if (hawk) drawHawk(fc, now);
-  if (s.feeder) drawGuest(fc, now, guest); if (diner) drawDiner(fc, now);
+  for (const [y, draw] of [[FRONT, seat], ...(man && !back ? [[man.y, () => drawSheikh(fc, now)]] : []), ...(s.canoe ? [[paddle(now).y, () => drawCanoe(fc, now)]] : []), ...(s.didge ? [[DIDGE, () => drawDidge(fc, now)]] : [])].sort((a, b) => a[0] - b[0])) { flock(from, y); draw(); from = y; } flock(from, 9999); if (hawk) drawHawk(fc, now);
+  if (s.feeder) drawGuest(fc, now, guest); if (diner) drawDiner(fc, now); if (s.glider) drawGlider(fc, now); if (swirl) drawSwirl(fc, now, here);
 }
 /* A bought bird flies in, then ripples and a name mark the spot for a few seconds */
 const FLY = 1700; let landing = null;
@@ -215,8 +215,8 @@ function frame(now) {
   if (document.hidden || now - lastDraw < 32) return;
   const open = !$('scope').hidden;
   if (open) { if (cur) drawBird(now); }
-  else if (dirty || landing || living().length || owned().length && (sitter(shopOf(view())) || shopOf(view()).feeder) || shopOf(view()).sheikh || shopOf(view()).cliff || shopOf(view()).pond || visit) {
-    if (now > nextAct && living().length) { const free = living().filter(i => !acts[i] && diner?.id !== i && hawk !== i); if (free.length && Object.keys(acts).length < 3) act(pick(free), pick(['look', 'look', 'feed', 'feed', 'flap'])); nextAct = now + 900 + Math.random() * 1900; }
+  else if (dirty || landing || living().length || owned().length && (sitter(shopOf(view())) || shopOf(view()).feeder) || shopOf(view()).sheikh || shopOf(view()).canoe || shopOf(view()).glider || shopOf(view()).didge || shopOf(view()).cliff || shopOf(view()).pond || visit) {
+    if (now > nextAct && living().length) { const free = living().filter(i => !acts[i] && diner?.id !== i && hawk !== i && !swirl?.ids.has(i)); if (free.length && Object.keys(acts).length < 3) act(pick(free), pick(['look', 'look', 'feed', 'feed', 'flap'])); nextAct = now + 900 + Math.random() * 1900; }
     drawWorld(now); dirty = false;
   }
   if (!open) drawWeather(now, Math.min(60, now - lastDraw));
@@ -243,14 +243,14 @@ function hud() {
   $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
   $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = stack(rank(S), S.sets, S.years || {}) + emblem(S.name);
-  const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh']) if (k) prop(k).catch(() => {}); hang(); dressAll();
+  const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh', (s.canoe || s.glider || s.didge) && 'canoe']) if (k) prop(k).catch(() => {}); hang(); dressAll();
   const guest = guestOf(view()), hit = id => {
     const b = document.createElement('button'), w = guest === id ? [...TRAY, SMALL] : BIRDS[id].at; b.setAttribute('aria-label', cap(BIRDS[id].name));
     b.style.cssText = `left:${w[0] / 19.2}%;top:${w[1] / 10.8}%;width:max(44px,${w[2] * 330 / 19.2}%);aspect-ratio:1.1`;
     b.onclick = () => { Sound.bird(id); say(`<b>${cap(BIRDS[id].name)}.</b> ${visit ? BIRDS[id].fact + ' ' : ''}${BIRDS[id].more}`); if (view().b[id]?.alive && diner?.id !== id && hawk !== id) act(id, pick(['flap', 'feed'])); };
     return b;
   };
-  $('hits').replaceChildren(...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
+  $('hits').replaceChildren(...(visit || !s.didge ? [] : [didgeHit()]), ...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
   if (s.feeder && !visit) { const b = document.createElement('button'); b.id = 'feederHit'; b.setAttribute('aria-label', 'Bird feeder: choose which bird stays here'); b.title = 'Choose a bird for the feeder'; b.onclick = () => { if (guest) Sound.bird(guest); feederCard(); }; $('hits').append(b); } else if (guest) $('hits').append(hit(guest));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), can = open && S.seeds >= t.look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
@@ -858,14 +858,14 @@ async function catchUp() { // a duel this page was closed on
 
 /* ---------- the store: things that stand in the landscape ----------
    S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder,
-   car: true (the Porsche), alfa, lexus, jimny, getz, m3, qashqai: true, parked: which car is out, sheikh: true, and cliff, pond, trees, hills, house: true for each upgrade }.
+   car: true (the Porsche), alfa, lexus, jimny, getz, m3, qashqai: true, parked: which car is out, sheikh, canoe, glider, didge: true, and cliff, pond, trees, hills, house: true for each upgrade }.
    Their pictures come from art3d/decor.py. BOX is where each one goes in the 1920 x 1080 landscape: left, top, width, height. */
-const COST = { cliff: 1000, pond: 1000, trees: 1000, hills: 1000, house: 1000, roof: 1000, m: 2000, f: 2000, sheikh: 6000, feeder: 3000, car: 5000, m3: 1200, alfa: 800, lexus: 800, jimny: 800, qashqai: 800, getz: 50 }, ROOFMAX = 15;
+const COST = { cliff: 1000, pond: 1000, trees: 1000, hills: 1000, house: 1000, roof: 1000, m: 2000, f: 2000, sheikh: 6000, canoe: 750, glider: 2500, didge: 8000, feeder: 3000, car: 5000, m3: 1200, alfa: 800, lexus: 800, jimny: 800, qashqai: 800, getz: 50 }, ROOFMAX = 15;
 const FEW = 5, CHEAP = { qashqai: 10 }, price = k => CHEAP[k] && owned().length < FEW ? CHEAP[k] : COST[k]; // a first car for new players: the price while fewer than FEW birds are in the landscape
 const CARS = ['alfa', 'lexus', 'jimny', 'getz', 'm3', 'qashqai'], GARAGE = ['car', ...CARS], parked = s => s[s.parked] ? s.parked : GARAGE.find(k => s[k]) || ''; // the pictures of CARS are side by side in one file
 const BOX = { car: [530, 560, 215, 120], cars: [530, 555, 245, 135], feeder: [800, 620, 90, 140], m: [705, 635, 95, 125], f: [705, 635, 95, 125] }, SEAT = [752, 742], TRAY = [842, 690], FRONT = 744; // birds lower than FRONT stand nearer to us than the chair and feeder
 const POSES = ['rest', 'half', 'bl', 'l', 'hl', 'c', 'hr', 'r', 'br'], TURNED = { bl: -118, l: -72, hl: -38, c: 0, hr: 38, r: 72, br: 118 };
-const props = {}, file = k => CARS.includes(k) ? 'cars' : k, prop = n => { const k = file(n); return props[k] ||= load(`scenes/shop-${k}.webp`).then(i => { props[k].im = i; dirty = true; return i; }, e => { delete props[k]; throw e; }); };
+const props = {}, file = k => CARS.includes(k) ? 'cars' : FOLK[k] ? 'folk' : k, prop = n => { const k = file(n); return props[k] ||= load(`scenes/shop-${k}.webp`).then(i => { props[k].im = i; dirty = true; return i; }, e => { delete props[k]; throw e; }); };
 const shopOf = v => v.shop || {}, sitter = s => s.who === 'f' && s.f ? 'f' : s.m ? 'm' : s.f ? 'f' : '';
 const roofText = t => tidy(t).slice(0, ROOFMAX).replace(/[\ud800-\udbff]$/, '').trim();
 /* The words on the roof are strung in small warm lights. The letters are worn down to thin lines, and bulbs hang along them. */
@@ -931,7 +931,7 @@ function near() { // the distances as they are now: upgrades change some of them
   if (depth) return depth; if (!depths) { depths = {}; load('scenes/depth.webp').then(i => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.canvas.width = 960; x.canvas.height = 540; x.drawImage(i, 0, 0); depths.d = x.getImageData(0, 0, 960, 540).data; dirty = true; }, () => { depths = null; }); }
   if (!depths?.d) return null; const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), up = document.querySelector('.ups'); x.canvas.width = 960; x.canvas.height = 540; if (up) x.drawImage(up, 0, 0, 960, 540); const u = x.getImageData(0, 0, 960, 540).data; depth = new Uint8Array(960 * 540); for (let i = 0; i < depth.length; i++) depth[i] = depths.d[i * 4 + (u[i * 4 + 3] > 128 ? 1 : 0)]; return depth;
 }
-const eagles = birds => birds.filter(i => eagle(i) && art[i] && diner?.id !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && guestOf(view()) !== i);
+const eagles = birds => birds.filter(i => eagle(i) && art[i] && diner?.id !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && guestOf(view()) !== i && !swirl?.ids.has(i));
 function stroll(now, birds) { // where he is and what he is doing
   const N = WALK.steps.length; if (!sheikh) { const L = Object.values(WALK.stops), a = still.matches ? WALK.stops.lawn : pick(L); sheikh = { at: (a + N - (still.matches ? 0 : 14)) % N, t: now, go: 0 }; }
   const w = sheikh, dt = Math.min(120, now - w.t); w.t = now;
@@ -951,6 +951,77 @@ function drawHawk(c, now) { // the eagle's flight to the glove, its meal and its
   if (t < HOP) flight(c, id, ease(t / HOP), true, now, to, u); else if (t > HOP + MEAL) flight(c, id, 1 - ease((t - HOP - MEAL) / HOP), false, now, to, u);
   else { const k = (t - HOP) % 1300, bite = k > 450 ? Math.sin(Math.PI * (k - 450) / 850) : 0; paint(c, id, ...to, u, 0, { ...REST, head: -10 * bite * Math.abs(Math.sin(k / 90)), tilt: -5 * bite, flap: t < HOP + 500 ? .5 + .4 * Math.cos(now / 45) : null, air: true, dry: true }); }
 }
+/* The canoeist, the paraglider and the didgeridoo player share one sheet of pictures (art/folk.py); FOLK in data.js says where each one is. */
+let canoe = null, glider = null, swirl = null;
+function folk(c, k, way, step, x, y, z = 1, lean = 0) { // one picture of them, standing on x, y
+  const f = FOLK[k], im = props.folk?.im; if (!im) return; const [w, h] = f.cell, row = k === 'glider' ? Math.floor(way / 12) : way, col = k === 'glider' ? way % 12 : step;
+  c.save(); c.translate(x, y); if (lean) { c.translate(0, -110 * z); c.rotate(lean); c.translate(0, 110 * z); } c.imageSmoothingQuality = 'high'; c.drawImage(im, col * w, f.y + row * h, w, h, -f.foot[0] * z, -f.foot[1] * z, f.size[0] * z, f.size[1] * z); c.restore();
+}
+function ring(c, x, y, r, a, w = 1.4) { c.strokeStyle = `rgba(240,250,252,${a})`; c.lineWidth = w; c.beginPath(); c.ellipse(x, y, r, r * .24, 0, 0, 7); c.stroke(); }
+const FUME = puff([0, 'rgba(240,242,240,.72)'], [.5, 'rgba(232,236,234,.34)'], [1, 'rgba(225,230,228,0)']);
+function paddle(now) { // where the canoe is: it goes round FOLK.canoe.route, four steps a second
+  const R = FOLK.canoe.route, w = canoe ||= { at: 8, t: now, go: 0, wake: [], smoke: [], next: 0 }, dt = Math.min(120, now - w.t); w.t = now; if (!still.matches) { w.at = (w.at + dt / 250) % R.length; w.go += dt / 1000; }
+  const i = Math.floor(w.at), k = w.at - i, p = R[i], q = R[(i + 1) % R.length], mix = n => p[n] + (q[n] - p[n]) * k; w.x = mix(0); w.y = mix(1); w.z = mix(2); w.way = Math.round(p[3]) % 12; w.step = Math.floor(w.go * 5.6) % 16; return w;
+}
+function drawCanoe(c, now) {
+  const w = canoe, f = FOLK.canoe, { x, z } = w, y = w.y + (still.matches ? 0 : 1.2 * z * Math.sin(now / 700)); c.save();
+  if (!still.matches && now > w.next) { w.next = now + 260; w.wake.push([w.x, w.y, z, now]); const [u, v] = f.smoke[w.way][w.step], big = now % 5200 < 1100; w.smoke.push([x + u * z, y + v * z, z * (big ? 1.7 : 1), now]); }
+  w.wake = w.wake.filter(p => now - p[3] < 3600); w.smoke = w.smoke.filter(p => now - p[3] < 4200);
+  for (const p of w.wake) { const k = (now - p[3]) / 3600; ring(c, p[0], p[1] + 2 * p[2], (26 + 62 * k) * p[2], .34 * (1 - k)); }
+  c.fillStyle = 'rgba(8,34,44,.26)'; c.beginPath(); const flat = Math.abs(Math.cos(w.way * Math.PI / 6)); c.ellipse(x, y + 5 * z, (34 + 62 * flat) * z, (13 - 4 * flat) * z, 0, 0, 7); c.fill();
+  if (w.step % 8 < 5) { const [u, v] = f.tip[w.way][w.step], k = w.step % 8 / 5; ring(c, x + u * z, y + Math.min(v, 14) * z, (5 + 9 * k) * z, .75 - .4 * k, 1.6); }
+  folk(c, 'canoe', w.way, w.step, x, y, z);
+  for (const p of w.smoke) { const k = (now - p[3]) / 4200, r = (3 + 17 * k) * p[2]; c.globalAlpha = Math.min(1, k * 12) * (1 - k) * .95; c.drawImage(FUME, p[0] + 26 * k * k + 4 * Math.sin(k * 9 + p[3]) * k - r, p[1] - 46 * k * p[2] - r, r * 2, r * 2); }
+  c.restore();
+}
+/* The paraglider flies round a long oval: near us to the right, then further off to the left. On the near side a banner runs out behind him. */
+const LAP = 64000, JEFF = 'my name is jeff', LONG = 330, TALL = 42; let banner = null;
+const soar = u => { const a = u * 2 * Math.PI, far = .5 - .5 * Math.cos(a); return { x: 960 + 610 * Math.sin(a), y: 322 - 66 * far + 9 * Math.sin(a * 3), z: 1.06 - .3 * far, way: Math.round(Math.atan2(.42 * Math.sin(a), Math.cos(a)) / (2 * Math.PI) * 24 + 24) % 24 }; };
+function cloth() { // the banner, drawn once at three times its size
+  if (banner) return banner; const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = LONG * 3; cv.height = TALL * 3; g.fillStyle = '#fffdf6'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#d8202f'; g.fillRect(0, 0, cv.width, 12); g.fillRect(0, cv.height - 12, cv.width, 12);
+  let f = 96; do { g.font = `800 ${f}px Gabarito, system-ui, sans-serif`; f -= 2; } while (g.measureText(JEFF).width > cv.width - 60); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#16181d'; g.fillText(JEFF, cv.width / 2, cv.height / 2 - 6); return banner = cv;
+}
+document.fonts?.load('800 60px Gabarito').then(() => { banner = null; }, () => {});
+const out = u => { const v = (u + .5) % 1; return Math.max(0, Math.min(1, (v - .325) * 40, (.68 - v) * 40)); }; // how much of the banner is out: about a third of every lap
+function trail(c, p, far, now) {
+  const cv = cloth(), [u, v] = FOLK.glider.tie[p.way], x0 = p.x + u * p.z - 22, y0 = p.y + v * p.z, n = 55, w = LONG / n, shown = Math.ceil(n * far), wave = d => still.matches ? 0 : (1.5 + d * .022) * Math.sin(d / 38 - now / 210);
+  c.save(); c.strokeStyle = 'rgba(250,250,245,.95)'; c.lineWidth = 1.6; c.beginPath(); for (const e of [-1, 1]) { c.moveTo(p.x + u * p.z, y0); c.lineTo(x0, y0 + e * TALL * .46 + wave(0)); } c.stroke();
+  for (let i = 0; i < shown; i++) { const d = i * w, y = y0 + wave(d) + d * .025, k = (wave(d + 6) - wave(d)) / 6; c.drawImage(cv, cv.width - (i + 1) * w * 3, 0, w * 3, cv.height, x0 - d - w, y - TALL / 2, w + .6, TALL); c.fillStyle = k > 0 ? `rgba(20,30,50,${Math.min(.3, k * .75)})` : `rgba(255,255,255,${Math.min(.3, -k * .5)})`; c.fillRect(x0 - d - w, y - TALL / 2, w + .3, TALL); }
+  c.restore();
+}
+function drawGlider(c, now) {
+  const w = glider ||= { u: still.matches ? 0 : .66, t: now }; if (!still.matches) w.u = (w.u + Math.min(120, now - w.t) / LAP) % 1; w.t = now; const p = soar(w.u), far = out(w.u); w.out = far; if (far && props.folk?.im) trail(c, p, far, now); folk(c, 'glider', p.way, 0, p.x, p.y, p.z, still.matches ? 0 : .035 * Math.sin(now / 1100));
+}
+/* Pressing the didgeridoo player calls up a murmuration: 15 birds leave their places, swirl together and go home. Birds from the landscape that are alive go first, and starlings from outside make up the number. */
+const DIDGE = 866, FLOCK = 15, SWIRL = { up: 2300, all: 16000 };
+function drawDidge(c, now) {
+  const f = FOLK.didge, im = props.folk?.im, on = swirl && now - swirl.t0 < SWIRL.all - 1500, k = still.matches ? 0 : Math.floor(now / (on ? 95 : 210)) % f.steps; if (im) c.drawImage(im, k * f.cell[0], f.y, ...f.cell, ...f.box); if (!on || still.matches) return;
+  c.save(); c.lineCap = 'round'; for (let i = 0; i < 3; i++) { const q = (now / 900 + i / 3) % 1; c.strokeStyle = `rgba(255,244,214,${.75 * Math.sin(Math.PI * q)})`; c.lineWidth = 2.4; c.beginPath(); c.arc(f.end[0], f.end[1], 8 + 30 * q, 2.0, 3.5); c.stroke(); } c.restore();
+}
+function didgeHit() {
+  const b = document.createElement('button'); b.id = 'didgeHit'; b.className = 'person'; b.setAttribute('aria-label', 'Didgeridoo player: call up a murmuration'); b.title = 'Call up a murmuration'; b.style.cssText = `left:${312 / 19.2}%;top:${890 / 10.8}%;width:max(44px,${110 / 19.2}%);height:max(44px,${115 / 10.8}%)`; b.onclick = murmur; return b;
+}
+function murmur() {
+  const now = performance.now(); if (busy || visit || swirl && now - swirl.t0 < SWIRL.all) return; Sound.didge(SWIRL.all / 1000 - 1); if (still.matches) { say('<b>He plays one long, low note.</b>'); return; }
+  const mine = shuffle(alive().filter(i => art[i] && diner?.id !== i && hawk !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && guestOf(S) !== i)).slice(0, FLOCK); need('starling').catch(() => {});
+  swirl = { t0: now, ids: new Set(mine), birds: Array.from({ length: FLOCK }, (_, i) => ({ id: mine[i] || 'starling', home: !!mine[i], a: i * 2.39996, r: Math.sqrt((i + .5) / FLOCK), wait: Math.random() * 900, side: i % 2, y: 150 + Math.random() * 260, ph: Math.random() * 6 })) }; mine.forEach(i => delete acts[i]); dirty = true;
+  say(`<b>A murmuration!</b> ${mine.length === FLOCK ? 'Fifteen of your birds are' : mine.length ? `${mine.length === 1 ? 'One of your birds is' : `${mine.length} of your birds are`} up with a flock of starlings` : 'Fifteen starlings are'} ${mine.length && mine.length < FLOCK ? '' : 'swirling overhead'}.`.replace(' .', '.'));
+}
+function flockAt(b, s) { // where one bird is in the swirling flock: the middle loops about the sky, and the flock turns, stretches and folds as it goes
+  const mid = v => [960 + 460 * Math.sin(.62 * v - 1.1), 345 + 92 * Math.sin(1.24 * v + .4)], v = s - b.r * .55 * (1 + Math.sin(b.a)) * .7, [x, y] = mid(v), [p, q] = mid(v + .1), d = Math.atan2(q - y, p - x), t = b.a + s * 1.7, along = b.r * Math.cos(t) * (150 + 85 * Math.sin(s * .9)), across = b.r * Math.sin(t) * (74 + 44 * Math.sin(s * 1.35 + 1)); return [x + along * Math.cos(d) - across * Math.sin(d), y + along * Math.sin(d) + across * Math.cos(d), .098 + .026 * Math.sin(t + .8)];
+}
+function drawSwirl(c, now, here) {
+  const t = now - swirl.t0; for (const b of swirl.birds) {
+    if (!art[b.id] || b.home && !here.includes(b.id)) continue; const w = b.home ? BIRDS[b.id].at : [b.side ? 1990 : -70, b.y, .1, 0], spot = m => { const q = ease((m - b.wait) / SWIRL.up) * (1 - ease((m - SWIRL.all + SWIRL.up + b.wait) / SWIRL.up)), [x, y, u] = flockAt(b, m / 1000); return [w[0] + (x - w[0]) * q, w[1] + (y - w[1]) * q, w[2] + (u - w[2]) * q, q]; };
+    const [x, y, u, q] = spot(t), [p, r] = spot(t + 60), up = q > 0, face = !up ? w[3] : p > x ? 1 : 0; b.face = up && Math.abs(p - x) < .6 ? b.face ?? face : face; // not flickering when it flies straight up or down
+    paint(c, b.id, x, y, u, b.face, up ? { ...REST, air: true, tilt: Math.max(-16, Math.min(16, (y - r) * 1.6)), flap: .15 + .85 * Math.cos(now / 34 + b.ph) } : REST);
+  }
+}
+window.Folk = { get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF }; // only for art/test.html
+function folkShot(x, k) { // on the store's card
+  if (k === 'canoe') { folk(x, 'canoe', 7, 2, 1725, 668, 1.35); const [u, v] = FOLK.canoe.smoke[7][2]; for (let i = 0; i < 6; i++) { const r = 5 + i * 3.2; x.globalAlpha = .9 - i * .13; x.drawImage(FUME, 1725 + u * 1.35 + i * i * .9 - r, 668 + v * 1.35 - i * 9 - r, r * 2, r * 2); } x.globalAlpha = 1; }
+  else if (k === 'glider') { const p = { x: 1040, y: 262, z: 1.12, way: 0 }; trail(x, p, 1, 0); folk(x, 'glider', 23, 0, p.x, p.y, p.z); } else { const f = FOLK.didge; x.drawImage(props.folk.im, 0, f.y, ...f.cell, ...f.box); }
+}
 function stand(c, k, pose = 0) { const f = file(k), i = props[f]?.im, b = BOX[f]; if (i) { const n = f === 'cars' ? CARS.length : k.length === 1 ? POSES.length : 1; if (f === 'cars') pose = CARS.indexOf(k); const w = i.width / n; c.drawImage(i, w * pose, 0, w, i.height, ...b); } }
 /* The person lifts their binoculars now and then to watch one of the birds; a bird now and then flies to the feeder and back. */
 let watching = null, nextWatch = 0, diner = null, nextDiner = 0;
@@ -968,7 +1039,7 @@ let settling = null, leaving = null; // { id, t0 }: the chosen bird on its way t
 const STAY = 200, guestOf = v => { const s = shopOf(v), g = s.feeder && s.guest; return g && v.b[g]?.own ? g : ''; };
 function dine(now, birds) {
   if (diner && (now - diner.t0 > HOP * 2 + EAT * diner.n || !birds.includes(diner.id))) { diner = null; nextDiner = now + 9000 + Math.random() * 14000; }
-  if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const guest = guestOf(view()), free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i && i !== guest && leaving?.id !== i && hawk !== i);
+  if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const guest = guestOf(view()), free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i && i !== guest && leaving?.id !== i && hawk !== i && !swirl?.ids.has(i));
   if (now >= nextDiner && free.length) diner = { id: pick(free), t0: now, n: guest ? 0 : 2 + (Math.random() < .4) };
 }
 const SMALL = .115, side = id => TRAY[0] > BIRDS[id].at[0] ? 1 : 0; // how big a bird is on the feeder, and which way it faces there
@@ -1013,6 +1084,9 @@ const wares = [
   { k: 'house', name: 'House', text: 'Wisteria in flower round the cottage, new thatch, shutters and lanterns.' },
   'People',
   { k: 'sheikh', name: 'A sheikh', text: 'He walks all round your landscape. If an eagle lives there, it flies down to his glove to be fed. Press him to bet up to 1,000 seeds on a bird call.' },
+  { k: 'didge', name: 'A didgeridoo player', text: 'He sits under the apple tree. Press him, and as he plays 15 birds take off and swirl over your landscape in a murmuration.' },
+  { k: 'glider', name: 'A paraglider', text: 'He circles high over your landscape. Every so often he lets out a banner with something important to say.' },
+  { k: 'canoe', name: 'A man in a canoe', text: 'Long golden hair, a checked flannel shirt and a blunt on the go. He paddles up and down the water all day.' },
   { k: 'm', name: 'A man with binoculars', text: 'He sits in front of the cottage and watches your birds. Press him to bet up to 250 seeds on a bird call.' },
   { k: 'f', name: 'A woman with binoculars', text: 'She sits in front of the cottage and watches your birds. Press her to bet up to 250 seeds on a bird call.' },
   'Cars',
@@ -1027,11 +1101,11 @@ const wares = [
   { k: 'roof', name: 'Lights on the roof', text: 'Up to 15 letters and spaces, strung in small warm lights. New words replace the old.' },
   { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed. Press it to choose a bird to stay there, for 200 seeds.' }
 ];
-const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240], cliff: [1130, 150, 790], pond: [560, 610, 560], trees: [0, 0, 1250], hills: [230, 0, 960], house: [730, 430, 440], sheikh: [1080, 610, 215] }; // the part of the landscape each card shows: left, top, width
+const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240], cliff: [1130, 150, 790], pond: [560, 610, 560], trees: [0, 0, 1250], hills: [230, 0, 960], house: [730, 430, 440], sheikh: [1080, 610, 215], canoe: [1575, 560, 300], glider: [660, 40, 480], didge: [195, 730, 230] }; // the part of the landscape each card shows: left, top, width
 let backdrop; const ground = () => backdrop ||= load('scenes/world.jpg').catch(e => { backdrop = null; throw e; });
 async function shot(c, k, text) { // the item as it would look in this player's own landscape
   const up = UPS.includes(k), [l, t, w] = SHOT[k] || SHOT.car, x = c.getContext('2d'), z = c.width / w, put = () => { x.setTransform(z, 0, 0, z, -l * z, -t * z); x.imageSmoothingQuality = 'high'; };
-  try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...shopOf(S), [k]: true } : shopOf(S)), 0), up || k === 'roof' ? 0 : prop(k)]); put(); x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h, p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (!up) stand(x, k, k.length === 1 ? 5 : 0); } catch {}
+  try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...shopOf(S), [k]: true } : shopOf(S)), 0), up || k === 'roof' ? 0 : prop(k)]); put(); x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h, p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (FOLK[k]) folkShot(x, k); else if (!up) stand(x, k, k.length === 1 ? 5 : 0); } catch {}
 }
 function store() {
   const s = shopOf(S); $('purse').textContent = `You have ${seedsText(S.seeds)}`;
@@ -1047,10 +1121,10 @@ function store() {
 function purchase(k) {
   const s = shopOf(S), person = k.length === 1, car = GARAGE.includes(k), has = k !== 'roof' && s[k]; if (busy || S.over || has && !person && !car || !has && S.seeds < price(k)) return; let roof = s.roof; const cost = price(k);
   if (k === 'roof') { roof = roofText($('roofIn').value); const m = !roof ? 'Type some words first.' : rude(roof) ? 'Please choose different words.' : roof === s.roof ? 'That’s already on your roof.' : ''; if (m) { $('roofMsg').textContent = m; $('roofIn').focus(); return; } }
-  S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }), ...(car && { parked: k }) }; if (k === 'sheikh') sheikh = null; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-cost, $('chip'));
-  const box = PLOT[k] || BOX[file(k)], at = box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : 950; if (fit.pans) $('world').scrollTo({ left: at / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
+  S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }), ...(car && { parked: k }) }; if (k === 'sheikh') sheikh = null; canoe = k === 'canoe' ? null : canoe; glider = k === 'glider' ? null : glider; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-cost, $('chip'));
+  const box = PLOT[k] || BOX[file(k)], at = box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : k === 'didge' ? 310 : k === 'canoe' ? 1650 : k === 'glider' ? 600 : 950; if (fit.pans) $('world').scrollTo({ left: at / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
   const named = wares.find(w => w.k === k).name;
-  say({ cliff: '<b>The cliffs have a waterfall.</b> Look for the rainbow in fine weather.', pond: '<b>The fountain is running.</b>', trees: '<b>The redwoods have grown.</b>', hills: '<b>There’s a castle on the hill.</b> Its windows light up at night.', house: '<b>The wisteria is in flower.</b>', sheikh: `<b>He’s on his way.</b> ${owned().some(eagle) ? 'Watch for your eagle flying to his glove.' : 'When an eagle lives in your landscape, it will fly to his glove.'}`, roof: '<b>Your words are up in lights.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}` }[k] || `<b>The ${named} is parked beside the cottage.</b>`);
+  say({ cliff: '<b>The cliffs have a waterfall.</b> Look for the rainbow in fine weather.', pond: '<b>The fountain is running.</b>', trees: '<b>The redwoods have grown.</b>', hills: '<b>There’s a castle on the hill.</b> Its windows light up at night.', house: '<b>The wisteria is in flower.</b>', sheikh: `<b>He’s on his way.</b> ${owned().some(eagle) ? 'Watch for your eagle flying to his glove.' : 'When an eagle lives in your landscape, it will fly to his glove.'}`, canoe: '<b>He’s on the water.</b> Watch him paddle up to the cliffs and back.', glider: '<b>He’s in the air.</b> Keep an eye out for his banner.', didge: '<b>He’s sitting under the apple tree.</b> Press him to call up a murmuration.', roof: '<b>Your words are up in lights.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}` }[k] || `<b>The ${named} is parked beside the cottage.</b>`);
 }
 $('openStore').onclick = () => { store(); sheet('store'); };
 
@@ -1060,8 +1134,8 @@ $('openStore').onclick = () => { store(); sheet('store'); };
    The third part has a letter for each thing on show (LETTERS) and a number for each radioactive badge.
    The first two are bits in the order of ORDER, four birds to a character, so new birds may only ever be added at its end. */
 const bits = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 4) o += [0, 1, 2, 3].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0).toString(16); return o; };
-const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', qashqai: 'q', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's' };
-const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
+const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', qashqai: 'q', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's', canoe: 'n', glider: 'y', didge: 'z' };
+const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh', 'canoe', 'glider', 'didge'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
 const yearText = y => { const t = [1, 2, 3, 4, 5].map(n => Math.min(inTier(n).length, Math.max(0, y?.[n] | 0))).join('-').replace(/(-0)+$/, ''); return t === '0' ? '' : '.' + t; }; // the best big year in each tier, such as ".27-0-12"
 function unland(t, roof) { // null if there is nothing to visit
   const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([a-z1-5]{0,20})(?:\.([a-z]{1,30}))?(?:\.(\d{1,2}(?:-\d{1,2}){0,4}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
@@ -1069,7 +1143,7 @@ function unland(t, roof) { // null if there is nothing to visit
   return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', ...Object.fromEntries(Object.keys(LETTERS).filter(k => f(LETTERS[k])).map(k => [k, true])) }, sets: Object.fromEntries([1, 2, 3, 4, 5].filter(n => f(n)).map(n => [n, true])), years: Object.fromEntries((m[5] || '').split('-').map((v, i) => [i + 1, Math.min(inTier(i + 1).length, Number(v) || 0)])) };
 }
 function visitTo(r) { // r is a leaderboard row, or null to come home
-  visit = r && r.land; watching = diner = landing = settling = leaving = sheikh = null; hawk = ''; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
+  visit = r && r.land; watching = diner = landing = settling = leaving = sheikh = canoe = glider = swirl = null; hawk = ''; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
   $('hud').hidden = $('tray').hidden = !!visit; $('visit').hidden = !visit; weather(true); hud(); dirty = true; if (!visit) { prizeSoon(); return welcome(); }
   const n = Object.keys(visit.b).length; $('vBadge').innerHTML = stack(r.tier, r.land.sets, r.land.years) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
   $('world').scrollLeft = (fit.w - innerWidth) / 2; $('vBack').focus({ preventScroll: true });
@@ -1099,7 +1173,7 @@ function birdList() {
   }));
 }
 $('openBirds').onclick = () => { birdList(); sheet('birds'); };
-function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key, ...(S.sets && { sets: S.sets }), ...(S.years && { years: S.years }) }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = sheikh = null; hawk = ''; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
+function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key, ...(S.sets && { sets: S.sets }), ...(S.years && { years: S.years }) }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = sheikh = canoe = glider = swirl = null; hawk = ''; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
 const menu = sure => { $('menuMain').hidden = sure; $('menuSure').hidden = !sure; sheet('menu'); (sure ? $('keep') : $('menuMain').querySelector('.go')).focus({ preventScroll: true }); };
 $('openMenu').onclick = $('keep').onclick = () => menu(false);
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).click());
