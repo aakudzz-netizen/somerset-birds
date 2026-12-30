@@ -145,7 +145,7 @@ function paint(c, id, x, y, u, flip, p = REST) {
   const put = (im, r) => c.drawImage(im, r[0], r[1], r[2], r[3]);
   const turn = (px, py, d) => { c.translate(px, py); c.rotate(d * Math.PI / 180); c.translate(-px, -py); };
   const wing = (im, dx) => { c.save(); c.translate(m.shoulder[0] - m.openpiv[0] + dx, m.shoulder[1] - m.openpiv[1]); c.translate(0, m.openpiv[1]); c.scale(1, p.flap); c.translate(0, -m.openpiv[1]); put(im, m.open); c.restore(); };
-  const swim = c === fc && BIRDS[id].swim, line = swim && !p.dry ? swim : m.feet[1]; // in the landscape, water birds float: swim is the height of the waterline
+  const swim = (c === fc || p.afloat) && BIRDS[id].swim, line = swim && !p.dry ? swim : m.feet[1]; // in the landscape and a big year, water birds float: swim is the height of the waterline
   c.save(); c.translate(x + p.dx * u, y); c.scale(flip ? -u : u, u); c.translate(-m.feet[0], -line);
   if (swim && !p.air) {
     c.save(); c.translate(m.body[0] + m.body[2] / 2, line); c.scale(1, .13); c.lineWidth = 7;
@@ -280,7 +280,7 @@ function welcome() {
 }
 
 /* ---------- a big year: see year.js. S.years[tier] is the most birds named in one, and it survives a restart ---------- */
-const year = BigYear({ $, BIRDS, PHOTOS, Sound, still, cap, shuffle, pick, paint, pose, act, REST, art, need, album, inTier, all: ORDER, letters: s => letters(s), far: (a, b) => far(a, b), above: (tier, n) => above(tier, n), best: k => S.years?.[k] || 0, record: (k, n) => { S.years = { ...S.years, [k]: n }; save(); }, home: () => home() });
+const year = BigYear({ $, BIRDS, PHOTOS, Sound, still, cap, shuffle, pick, paint, pose, act, REST, art, need, album, unpack, inTier, all: ORDER, letters: s => letters(s), far: (a, b) => far(a, b), above: (tier, n) => above(tier, n), best: k => S.years?.[k] || 0, record: (k, n) => { S.years = { ...S.years, [k]: n }; save(); }, home: () => home() });
 const ripe = k => unlocked(k) && inTier(k).length > 0 && inTier(k).every(i => B(i).own && B(i).alive);
 function bigYear(k) { if (busy || S.over || visit || !ripe(k)) return; Sound.hush(); year.start(k); }
 
