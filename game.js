@@ -27,6 +27,8 @@ let visit = null; const view = () => visit || S; // visit = { b, shop } of the p
 // S.sets[tier] = every bird of that tier has been in the landscape at once. It is for good: selling, restarting and losing don't take it away.
 function award() { let n = 0; for (let k = 1; k < 6; k++) if (!S.sets?.[k] && inTier(k).length && !inTier(k).some(i => !B(i).own)) { S.sets = { ...S.sets, [k]: true }; n = k; } return n; }
 const owned = () => ORDER.filter(i => B(i).own), inTier = n => ORDER.filter(i => BIRDS[i].tier === n);
+// Each big year with every bird named moves every tier's costs (a look, and a wrong answer) down a level for good. Prizes, bird prices and bait stay the same.
+const perfect = () => [1, 2, 3, 4, 5].filter(n => inTier(n).length && S.years?.[n] >= inTier(n).length).length, costs = tier => TIERS[Math.max(1, tier - perfect()) - 1];
 // a tier opens once 20 birds from the tier below are in the landscape
 const NEED = 20, SIZE = [45, 50, 50, 50, 50], homed = n => inTier(n).filter(i => B(i).own).length, unlocked = n => n === 1 || homed(n - 1) >= NEED;
 /* ---------- players: every game has a name and a key ----------
@@ -253,8 +255,8 @@ function hud() {
   $('hits').replaceChildren(...(visit || !s.didge ? [] : [didgeHit()]), ...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
   if (s.feeder && !visit) { const b = document.createElement('button'); b.id = 'feederHit'; b.setAttribute('aria-label', 'Bird feeder: choose which bird stays here'); b.title = 'Choose a bird for the feeder'; b.onclick = () => { if (guest) Sound.bird(guest); feederCard(); }; $('hits').append(b); } else if (guest) $('hits').append(hit(guest));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
-    const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), can = open && S.seeds >= t.look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
-    b.innerHTML = `<img src="scenes/cut${k}.webp" alt=""><b><span class="key" aria-hidden="true">${k}</span>${t.name}</b><span class="had" aria-label="${homed(k)} of ${SIZE[i]} birds in the landscape"><strong>${homed(k)}</strong>/${SIZE[i]}</span><small>${!unlocked(k) ? `Needs ${NEED} in tier ${i}` : !birds ? 'Coming soon' : !t.look ? 'Free to use' : can ? seedsText(t.look) + ' a look' : 'Needs ' + seedsText(t.look)}</small>`;
+    const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), { look } = costs(k), can = open && S.seeds >= look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
+    b.innerHTML = `<img src="scenes/cut${k}.webp" alt=""><b><span class="key" aria-hidden="true">${k}</span>${t.name}</b><span class="had" aria-label="${homed(k)} of ${SIZE[i]} birds in the landscape"><strong>${homed(k)}</strong>/${SIZE[i]}</span><small>${!unlocked(k) ? `Needs ${NEED} in tier ${i}` : !birds ? 'Coming soon' : !look ? 'Free to use' : can ? seedsText(look) + ' a look' : 'Needs ' + seedsText(look)}</small>`;
     b.onclick = () => turn(k); const a = document.createElement('button'), out = baited(k), full = open && !prey(k).length; a.className = 'bait' + (out ? ' out' : ''); a.disabled = out || full || !open || S.seeds < baitCost(k);
     if (full && year?.places[k]) { a.disabled = false; a.className = 'bait year'; a.textContent = 'A big year'; a.title = `A big year: name all ${birds} birds as the seasons go by`; a.onclick = () => bigYear(k); slot.append(b, a); return slot; } // every bird of the tier is here and alive
     a.innerHTML = `${bait(k)}<span>${out ? 'Bait is out' : full ? 'All are alive' : `Bait, ${seedsText(baitCost(k))}`}</span>`; a.title = `${BAIT[i]}: your next look finds a bird ${open && !away(k).length ? 'you haven’t brought to life' : 'that isn’t in your landscape'}`; a.onclick = () => buyBait(k); slot.append(b, a); return slot;
@@ -421,7 +423,7 @@ const FADE = 2, wrote = id => B(id).wrote ?? (B(id).alive ? Math.max(1, B(id).ri
 const STREAK = 2, MOST = 3, times = () => { const n = S.streak || 0; return n < STREAK ? 1 : Math.min(MOST, (10 + n - STREAK + 1) / 10); };
 const reward = () => Math.round(prize() * times()), prize = () => { const t = tierOf(cur.id), full = cur.kind === 'type' ? Math.max(t.pick, t.type - FADE * wrote(cur.id)) : t.pick, hints = hinted(); return Math.max(Math.ceil(full / 10), Math.round(full * (1 - hints / 3))); };
 // A wrong answer takes a fixed number of seeds, plus a small percentage of the bank from tier 2 up.
-const loss = id => { const t = tierOf(id); return t.wrong + Math.round(S.seeds * t.cut / 100); };
+const loss = id => { const t = costs(BIRDS[id].tier); return t.wrong + Math.round(S.seeds * t.cut / 100); };
 const worth = () => { $('where').textContent = `Right +${reward()}, wrong −${loss(cur.id)}`; $('streak').hidden = times() === 1; $('streak').textContent = times() > 1 ? `${S.streak} in a row: seeds ×${times()}` : ''; };
 // Each bird keeps its last ten results (r right, h right with a hint, w wrong, s skipped) and the seeds its answers won and lost.
 const MARK = { r: ['✓', 'right'], h: ['✓', 'right with a hint'], w: ['✕', 'wrong'], s: ['–', 'skipped'] };
@@ -480,7 +482,7 @@ $('skip').onclick = () => { // names the bird, costs nothing, and brings it back
 };
 let ended = 0; // the streak that has just been lost
 function finish(right, news, crisis) {
-  const id = cur.id, d = BIRDS[id], t = tierOf(id), b = B(id), now = TIERS[S.use - 1];
+  const id = cur.id, d = BIRDS[id], t = tierOf(id), b = B(id), now = costs(S.use);
   $('q').hidden = true; $('done').hidden = false; $('dName').textContent = right ? cap(d.name) : `It was a ${d.name}`;
   $('dFact').textContent = `${d.fact} ${d.more}`; $('dNews').textContent = news;
   $('streak').hidden = true; $('dStreak').textContent = right ? times() > 1 ? `${S.streak} in a row. Your next right answer pays ×${times()}${times() === MOST ? ', the most there is' : ''}.` : '' : ended >= STREAK ? `That ends your streak of ${ended}.` : ''; $('dStreak').hidden = !$('dStreak').textContent;
@@ -499,7 +501,7 @@ $('buy').onclick = async () => {
   say(moved = won ? `<b>That’s every tier ${set} bird!</b> You’ve won the ${RAD[set - 1].name.toLowerCase()}, a radioactive badge that stays by your name on the leaderboard for good.` : opens ? `<b>${NEED} birds from tier ${up - 1} have moved in.</b> ${inTier(up).length ? `You can now use the ${TIERS[up - 1].name.toLowerCase()}.` : `The ${TIERS[up - 1].name.toLowerCase()} will open when its birds arrive.`}` : `<b>The ${BIRDS[id].name} has moved in.</b> Next time you see one, write its name to bring it to life.`);
 };
 async function turn(tier) {
-  if (busy || S.over || !inTier(tier).length || !unlocked(tier)) return; const t = TIERS[tier - 1]; if (S.seeds < t.look) return;
+  if (busy || S.over || !inTier(tier).length || !unlocked(tier)) return; const t = costs(tier); if (S.seeds < t.look) return;
   busy = true; S.use = tier; const id = choose(tier); if (!await fetched(id)) { busy = false; return; } if (t.look) { change(-t.look, $('scope').hidden ? $('seeds') : $('seeds2')); await wait(still.matches ? 200 : 600); } busy = false;
   const b = B(id), first = !b.seen;
   if (id !== S.open) { S.since = { ...S.since, [tier]: b.own ? (S.since?.[tier] || 0) + 1 : 0 }; if (S.bait?.[tier] && prey(tier).includes(id)) S.bait = { ...S.bait, [tier]: false }; } // a new question
@@ -1229,8 +1231,8 @@ $('vBack').onclick = () => { visitTo(null); $('openBoard').click(); };
 /* ---------- seeds guide and bird list ---------- */
 $('openKit').onclick = () => {
   $('cards').replaceChildren(...TIERS.map((t, i) => {
-    const c = document.createElement('article'); c.className = 'card';
-    c.innerHTML = `<img src="scenes/tier${i + 1}.jpg" alt="${t.alt}"><div><h2>${t.name}</h2><p>${t.text}</p><dl><dt>To use it</dt><dd>${i ? `${NEED} birds in tier ${i}` : 'Always open'}</dd><dt>One look</dt><dd>${t.look || 'Free'}</dd><dt>Pick the name</dt><dd>+${t.pick}</dd><dt>Write the name</dt><dd>+${t.type}</dd><dt>Wrong answer</dt><dd>−${t.wrong}${t.cut ? ` and ${t.cut}%` : ''}</dd><dt>Buy a bird</dt><dd>${t.buy}</dd><dt>Bird bait</dt><dd>${baitCost(i + 1)}</dd></dl></div>`; return c;
+    const c = document.createElement('article'), now = costs(i + 1), wrong = t => `−${t.wrong}${t.cut ? ` and ${t.cut}%` : ''}`, was = (a, b) => a === b ? b : `${b} <small>(was ${a})</small>`; c.className = 'card';
+    c.innerHTML = `<img src="scenes/tier${i + 1}.jpg" alt="${t.alt}"><div><h2>${t.name}</h2><p>${t.text}</p><dl><dt>To use it</dt><dd>${i ? `${NEED} birds in tier ${i}` : 'Always open'}</dd><dt>One look</dt><dd>${was(t.look || 'Free', now.look || 'Free')}</dd><dt>Pick the name</dt><dd>+${t.pick}</dd><dt>Write the name</dt><dd>+${t.type}</dd><dt>Wrong answer</dt><dd>${was(wrong(t), wrong(now))}</dd><dt>Buy a bird</dt><dd>${t.buy}</dd><dt>Bird bait</dt><dd>${baitCost(i + 1)}</dd></dl></div>`; return c;
   })); sheet('kit');
 };
 function portrait(c, id) { // centred, and shrunk if a long tail or bill needs the room
