@@ -185,15 +185,15 @@ const act = (id, m, delay = 0) => { if (!still.matches) acts[id] = { m, t0: perf
 /* ---------- the landscape ---------- */
 const fc = $('flock').getContext('2d'); let guest = null, nextAct = 0, lastDraw = 0;
 function drawWorld(now) {
-  fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own), pose_ = who ? watcher(now, here) : 0; const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
-  const car = parked(s), man = s.sheikh ? stroll(now, here) : null, _ = man && followSheikh(), back = man && man.y < 668; flow(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); if (swirl && now - swirl.t0 > SWIRL.all) swirl = null; // up the hills and in the field he is behind the car
+  fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own); days.tick(now); const odd = days.pose(), pose_ = !who ? 0 : odd >= 0 ? odd : watcher(now, here); const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
+  const car = parked(s), man = s.sheikh ? stroll(now, here) : null, _ = man && followSheikh(), back = man && man.y < 668; flow(fc, now); days.far(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); if (swirl && now - swirl.t0 > SWIRL.all) swirl = null; // up the hills and in the field he is behind the car
   const flock = (from, to) => { for (const id of ORDER) {
-    const w = BIRDS[id].at; if (w[1] <= from || w[1] > to || diner?.id === id || guest === id || leaving?.id === id || hawk === id || swirl?.ids.has(id)) continue; const b = view().b[id] || {}; if (!b.own) continue;
+    const w = nest(id), y = days.low(id); if (y <= from || y > to || days.lodger() === id || diner?.id === id || guest === id || leaving?.id === id || hawk === id || swirl?.ids.has(id)) continue; const b = view().b[id] || {}; if (!b.own) continue;
     const a = landing?.id === id ? landed(now, w) : null; if (a) { paint(fc, id, w[0] + a.x, w[1] + a.y, w[2], w[3], a.p); continue; }
     paint(fc, id, w[0], w[1], w[2], w[3], b.alive ? pose(id, now) : REST);
   } };
   const seat = () => { if (who) stand(fc, who, pose_); if (s.feeder) stand(fc, 'feeder'); }; let from = -1; // things further down the picture stand nearer to us
-  for (const [y, draw] of [[FRONT, seat], ...(man && !back ? [[man.y, () => drawSheikh(fc, now)]] : []), ...(s.canoe ? [[paddle(now).y, () => drawCanoe(fc, now)]] : []), ...(s.didge ? [[DIDGE, () => drawDidge(fc, now)]] : [])].sort((a, b) => a[0] - b[0])) { flock(from, y); draw(); from = y; } flock(from, 9999); if (hawk) drawHawk(fc, now);
+  for (const [y, draw] of [[FRONT, seat], ...(man && !back ? [[man.y, () => drawSheikh(fc, now)]] : []), ...(s.canoe ? [[paddle(now).y, () => drawCanoe(fc, now)]] : []), ...(s.didge ? [[DIDGE, () => drawDidge(fc, now)]] : []), ...days.layers(fc, now, here)].sort((a, b) => a[0] - b[0])) { flock(from, y); draw(); from = y; } flock(from, 9999); if (hawk) drawHawk(fc, now);
   if (s.feeder) drawGuest(fc, now, guest); if (diner) drawDiner(fc, now); if (s.glider) drawGlider(fc, now); if (swirl) drawSwirl(fc, now, here);
 }
 /* A bought bird flies in, then ripples and a name mark the spot for a few seconds */
@@ -204,7 +204,7 @@ function landed(now, w) {
   return { x: from * 330 * left, y: -230 * left + 26 * Math.sin(k * 9) * left, p: { ...REST, air: true, tilt: 7 * left, flap: k > .95 ? null : .15 + .85 * Math.cos(now / 38) } };
 }
 function arrive(id) {
-  const d = BIRDS[id], w = d.at, x = w[0] / 1920 * fit.w, top = w[1] - w[2] * 330; $('spot').replaceChildren(); clearTimeout(arrive.off);
+  const d = BIRDS[id], w = nest(id), x = w[0] / 1920 * fit.w, top = w[1] - w[2] * 330; $('spot').replaceChildren(); clearTimeout(arrive.off);
   if (!still.matches) landing = { id, t0: performance.now() };
   $('spot').innerHTML = `<i style="left:${w[0] / 19.2}%;top:${w[1] / 10.8}%"></i>`.repeat(3) + `<div style="left:${w[0] / 19.2}%;top:${top / 10.8}%"><b>${cap(d.name)}</b><span></span></div>`;
   const tag = $('spot').querySelector('b'), half = tag.offsetWidth / 2 + 8, room = fit.pans ? fit.w : innerWidth; tag.style.left = Math.max(half - x, Math.min(room - half - x, 0)) + 'px'; // keep the name on screen
@@ -217,7 +217,7 @@ function frame(now) {
   if (document.hidden || now - lastDraw < 32) return;
   const open = !$('scope').hidden;
   if (open) { if (cur) drawBird(now); }
-  else if (dirty || landing || living().length || owned().length && (sitter(shopOf(view())) || shopOf(view()).feeder) || shopOf(view()).sheikh || shopOf(view()).canoe || shopOf(view()).glider || shopOf(view()).didge || shopOf(view()).cliff || shopOf(view()).pond || visit) {
+  else if (dirty || landing || living().length || owned().length && (sitter(shopOf(view())) || shopOf(view()).feeder) || shopOf(view()).sheikh || shopOf(view()).canoe || shopOf(view()).glider || shopOf(view()).didge || shopOf(view()).cliff || shopOf(view()).pond || days.live() || visit) {
     if (now > nextAct && living().length) { const free = living().filter(i => !acts[i] && diner?.id !== i && hawk !== i && !swirl?.ids.has(i)); if (free.length && Object.keys(acts).length < 3) act(pick(free), pick(['look', 'look', 'feed', 'feed', 'flap'])); nextAct = now + 900 + Math.random() * 1900; }
     drawWorld(now); dirty = false;
   }
@@ -233,7 +233,7 @@ function size() {
   st.width = w + 'px'; st.height = h + 'px'; st.marginLeft = fit.l + 'px'; st.marginTop = fit.t + 'px';
   $('world').style.overflowX = pans ? 'auto' : 'hidden';
 }
-function pan(id, smooth) { const at = guestOf(S) === id ? TRAY : BIRDS[id].at, x = at[0] / 1920 * fit.w - $('world').scrollLeft; if (fit.pans && (x < 130 || x > innerWidth - 130)) $('world').scrollTo({ left: at[0] / 1920 * fit.w - innerWidth / 2, behavior: smooth && !still.matches ? 'smooth' : 'auto' }); }
+function pan(id, smooth) { const at = guestOf(S) === id ? TRAY : nest(id), x = at[0] / 1920 * fit.w - $('world').scrollLeft; if (fit.pans && (x < 130 || x > innerWidth - 130)) $('world').scrollTo({ left: at[0] / 1920 * fit.w - innerWidth / 2, behavior: smooth && !still.matches ? 'smooth' : 'auto' }); }
 const SEED = '<svg class="sd" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 1C19 9 21 16 18 22 15 28 7 28 4 22 1 16 3 9 11 1Z" fill="#26231f" stroke="#f3ead6" stroke-width="1.2"/><path d="M11 3C12 11 12 19 11 26M7 9C5 15 6 20 7 24M15 9C17 15 16 20 15 24" fill="none" stroke="#f3ead6" stroke-width="1.8"/></svg>';
 const seedsText = n => n === 1 ? '1 seed' : `${n.toLocaleString('en-GB')} seeds`;
 let shown = S.seeds;
@@ -245,14 +245,14 @@ function hud() {
   $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
   $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = stack(rank(S), S.sets, S.years || {}) + emblem(S.name);
-  const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh', (s.canoe || s.glider || s.didge) && 'canoe']) if (k) prop(k).catch(() => {}); hang(); dressAll();
+  const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh', (s.canoe || s.glider || s.didge) && 'canoe']) if (k) prop(k).catch(() => {}); for (const k of days.KEPT) if (s[k]) days.ready(k).catch(() => {}); hang(); dressAll();
   const guest = guestOf(view()), hit = id => {
-    const b = document.createElement('button'), w = guest === id ? [...TRAY, SMALL] : BIRDS[id].at; b.setAttribute('aria-label', cap(BIRDS[id].name));
+    const b = document.createElement('button'), w = guest === id ? [...TRAY, SMALL] : nest(id); b.setAttribute('aria-label', cap(BIRDS[id].name));
     b.style.cssText = `left:${w[0] / 19.2}%;top:${w[1] / 10.8}%;width:max(44px,${w[2] * 330 / 19.2}%);aspect-ratio:1.1`;
     b.onclick = () => { Sound.bird(id); say(`<b>${cap(BIRDS[id].name)}.</b> ${visit ? BIRDS[id].fact + ' ' : ''}${BIRDS[id].more}`); if (view().b[id]?.alive && diner?.id !== id && hawk !== id) act(id, pick(['flap', 'feed'])); };
     return b;
   };
-  $('hits').replaceChildren(...(visit || !s.didge ? [] : [didgeHit()]), ...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
+  $('hits').replaceChildren(...days.hits(), ...(visit || !s.didge ? [] : [didgeHit()]), ...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
   if (s.feeder && !visit) { const b = document.createElement('button'); b.id = 'feederHit'; b.setAttribute('aria-label', 'Bird feeder: choose which bird stays here'); b.title = 'Choose a bird for the feeder'; b.onclick = () => { if (guest) Sound.bird(guest); feederCard(); }; $('hits').append(b); } else if (guest) $('hits').append(hit(guest));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), { look } = costs(k), can = open && S.seeds >= look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
@@ -285,6 +285,11 @@ function welcome() {
 const year = BigYear({ $, BIRDS, PHOTOS, Sound, still, cap, shuffle, pick, paint, pose, act, REST, art, need, album, unpack, inTier, all: ORDER, letters: s => letters(s), far: (a, b) => far(a, b), above: (tier, n) => above(tier, n), best: k => S.years?.[k] || 0, record: (k, n) => { S.years = { ...S.years, [k]: n }; save(); }, home: () => home() });
 const ripe = k => unlocked(k) && inTier(k).length > 0 && inTier(k).every(i => B(i).own && B(i).alive);
 function bigYear(k) { if (busy || S.over || visit || !ripe(k)) return; Sound.hush(); year.start(k); }
+
+/* ---------- days out, and the things that go with them: see days.js ---------- */
+const days = Days({ $, still, cap, cel, art, REST, BIRDS, Sound, unpack, load, S: () => S, view: () => view(), visiting: () => !!visit, need: id => need(id), paint: (...a) => paint(...a), flight: (...a) => flight(...a), change: (...a) => change(...a), save: () => save(), say: t => say(t), near: () => near(), sheet: (...a) => sheet(...a), seedsText: n => seedsText(n), price: k => price(k), owned: () => owned(), portrait: (...a) => portrait(...a), hud: () => hud(), tintOf: k => trial?.k === k ? trial.hex : tintOf(k), sitter: s => sitter(s), weather: () => weather(), gloom: () => gloomy(), wake: () => { dirty = true; },
+  free: () => $('scope').hidden && $('start').hidden && !busy && !visit && !year.on && !document.querySelector('.sheet:not([hidden])'), idle: i => art[i] && !acts[i] && diner?.id !== i && hawk !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && guestOf(view()) !== i && !swirl?.ids.has(i), look: k => { if (fit.pans) $('world').scrollTo({ left: days.middle(k) / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' }); } });
+const nest = id => days.nest(id);
 
 /* ---------- choosing the next bird ---------- */
 // Each bird has a level (know) and a turn when it is due again. Right answers without hints raise the level, so the
@@ -360,7 +365,7 @@ async function reveal(id, first) {
     scope.hidden = true; guest = id; dirty = true; pan(id); $('dock').hidden = true;
     $('low').src = `scenes/hands-low-${S.use}.webp`; $('up').src = `scenes/hands-up-${S.use}.webp`;
     await Promise.race([Promise.all([$('low').decode(), $('up').decode()]).catch(() => {}), wait(2500)]);
-    const w = BIRDS[id].at, st = $('stage'); st.style.transformOrigin = `${w[0] / 19.2}% ${w[1] / 10.8}%`;
+    const w = nest(id), st = $('stage'); st.style.transformOrigin = `${w[0] / 19.2}% ${w[1] / 10.8}%`;
     an(st, [{ transform: 'none', filter: 'blur(0)' }, { transform: 'scale(2.1)', filter: 'blur(5px)' }], { delay: 350, duration: 900 });
     an($('low'), [{ opacity: 1, transform: 'translateY(100%)' }, { opacity: 1, transform: 'none', offset: .55 }, { opacity: 1, transform: 'translateY(-6%) scale(1.12)', offset: .85 }, { opacity: 0, transform: 'translateY(-10%) scale(1.2)' }], { duration: 850 });
     an($('up'), [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(.95)', offset: .35 }, { opacity: 1, transform: 'scale(1.5)', offset: .85 }, { opacity: 0, transform: 'scale(1.75)' }], { delay: 650, duration: 650 });
@@ -526,7 +531,7 @@ function payPrize() {
   const name = BIRDS[id].name; say(`<b>${eagle(id) ? `A ${name}!` : `Everyone loves a ${name}!`}</b> It brought you ${seedsText(n)}. ${moved}`); moved = ''; Sound.prize(n); blast(id, n);
 }
 function blast(id, n) { // seeds burst out of the bird, hang in the air, then stream into the seed bank
-  const w = BIRDS[id].at, st = $('stage').getBoundingClientRect(), u = st.width / 1920, big = n > 500, box = $('chip'), at = box.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2;
+  const w = nest(id), st = $('stage').getBoundingClientRect(), u = st.width / 1920, big = n > 500, box = $('chip'), at = box.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2;
   const x = Math.min(innerWidth - 30, Math.max(30, st.left + w[0] * u)), y = Math.min(innerHeight - 60, Math.max(70, st.top + (w[1] - w[2] * 130) * u)), run = ++countRun, start = shown, add = e => { $('bits').append(e); return e; };
   const tag = add(document.createElement('span')); tag.className = 'prize'; tag.innerHTML = `<b>+${n.toLocaleString('en-GB')}</b> ${eagle(id) ? 'Eagle prize' : 'Crowd favourite'}`;
   const half = tag.offsetWidth / 2 + 10, high = y > 230 ? -120 : 60; tag.style.left = Math.min(innerWidth - half, Math.max(half, x)) + 'px'; tag.style.top = y + 'px';
@@ -581,12 +586,13 @@ function scatter(n, rect) {
 }
 
 /* ---------- the weather turns when the seeds run out ---------- */
+const gloomy = () => visit ? 0 : S.mood || (days.dark() ? 1 : 0); // the weather as it looks: the carnival turns out the lights
 const MOODS = ['', 'night', 'rain', 'storm', 'drought', 'fire'], wc = $('weather').getContext('2d'); let mood = -1, drops = [], bolt = null, nextBolt = 0, wet = false;
 // a picture of the landscape, with its grass carried on below it by a mirrored strip, for behind the boxes
 const scenery = (src, m = 0) => { const e = document.createElement('div'); e.className = 'scenery'; e.innerHTML = `<img alt="" src="${src}"><canvas class="ups" data-m="${m}" width="1920" height="1080"></canvas><p><img alt="" src="${src}"></p>`; return e; };
 const sky = m => `scenes/world-${MOODS[m]}.jpg`;
 function weather(now) {
-  const M = () => visit ? 0 : S.mood; if (mood === M()) return; const from = mood; mood = M(); // it is always fine on a visit
+  const M = gloomy; if (mood === M()) return; const from = mood; mood = M(); // it is always fine on a visit
   drops = []; bolt = null; nextBolt = performance.now() + 2200; document.body.dataset.mood = MOODS[mood]; hang();
   const old = [...$('skies').children], fade = now || still.matches ? 0 : from > 0 && !mood ? 1800 : 2600, drop = () => old.forEach(e => e.remove());
   if (mood) { const i = scenery(sky(mood), mood); i.firstChild.onload = async () => { await Promise.race([dress(i.querySelector('.ups')), wait(5000)]); if (mood !== M() || !i.isConnected) return; i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade, fill: 'both', easing: 'ease-in-out' }).finished.then(drop, drop); }; i.style.opacity = 0; $('skies').append(i); }
@@ -860,13 +866,13 @@ async function catchUp() { // a duel this page was closed on
 
 /* ---------- the store: things that stand in the landscape ----------
    S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder,
-   car: true (the Porsche), alfa, lexus, jimny, getz, m3, qashqai: true, parked: which car is out, sheikh, canoe, glider, didge: true, and cliff, pond, trees, hills, house: true for each upgrade }.
+   car: true (the Porsche), alfa, lexus, jimny, getz, m3, qashqai: true, parked: which car is out, sheikh, canoe, glider, didge: true, and cliff, pond, trees, hills, house: true for each upgrade; and what days.js lists }.
    Their pictures come from art3d/decor.py. BOX is where each one goes in the 1920 x 1080 landscape: left, top, width, height. */
-const COST = { cliff: 1000, pond: 1000, trees: 1000, hills: 1000, house: 1000, roof: 1000, m: 2000, f: 2000, sheikh: 6000, canoe: 750, glider: 2500, didge: 8000, feeder: 3000, car: 5000, m3: 1200, alfa: 800, lexus: 800, jimny: 800, qashqai: 800, getz: 50 }, ROOFMAX = 15;
+const COST = { cliff: 1000, pond: 1000, trees: 1000, hills: 1000, house: 1000, roof: 1000, fiesta: 400, fest: 1500, carnival: 1000, cheese: 300, press: 900, crow: 600, train: 4000, boat: 2500, beast: 3000, crop: 7500, player: 2000, m: 2000, f: 2000, sheikh: 6000, canoe: 750, glider: 2500, didge: 8000, feeder: 3000, car: 5000, m3: 1200, alfa: 800, lexus: 800, jimny: 800, qashqai: 800, getz: 50 }, ROOFMAX = 15;
 const FEW = 5, CHEAP = { qashqai: 10 }, price = k => CHEAP[k] && owned().length < FEW ? CHEAP[k] : COST[k]; // a first car for new players: the price while fewer than FEW birds are in the landscape
 const CARS = ['alfa', 'lexus', 'jimny', 'getz', 'm3', 'qashqai'], GARAGE = ['car', ...CARS], parked = s => s[s.parked] ? s.parked : GARAGE.find(k => s[k]) || ''; // the pictures of CARS are side by side in one file
 const BOX = { car: [530, 560, 215, 120], cars: [530, 555, 245, 135], feeder: [800, 620, 90, 140], m: [705, 635, 95, 125], f: [705, 635, 95, 125] }, SEAT = [752, 742], TRAY = [842, 690], FRONT = 744; // birds lower than FRONT stand nearer to us than the chair and feeder
-const POSES = ['rest', 'half', 'bl', 'l', 'hl', 'c', 'hr', 'r', 'br'], TURNED = { bl: -118, l: -72, hl: -38, c: 0, hr: 38, r: 72, br: 118 };
+const POSES = ['rest', 'half', 'bl', 'l', 'hl', 'c', 'hr', 'r', 'br', 'pint', 'sip', 'wrong'], TURNED = { bl: -118, l: -72, hl: -38, c: 0, hr: 38, r: 72, br: 118 };
 const props = {}, file = k => CARS.includes(k) ? 'cars' : FOLK[k] ? 'folk' : k, prop = n => { const k = file(n); return props[k] ||= load(`scenes/shop-${k}.webp`).then(i => { props[k].im = i; dirty = true; return i; }, e => { delete props[k]; throw e; }); };
 const shopOf = v => v.shop || {}, sitter = s => s.who === 'f' && s.f ? 'f' : s.m ? 'm' : s.f ? 'f' : '';
 const roofText = t => tidy(t).slice(0, ROOFMAX).replace(/[\ud800-\udbff]$/, '').trim();
@@ -896,14 +902,14 @@ function writing(c, text, glow = GLOW[0], hex = '') {
   c.globalCompositeOperation = 'source-over'; for (const [u, v] of bulbs) disc(u, v, r * .44, q ? [[0, at(.8, 1)], [.4, at(.45, 1)], [.85, at(.05, 1)], [1, at(0, 0)]] : [[0, '#fffef6'], [.45, '#fff0c4'], [.85, '#ffc766'], [1, 'rgba(226,140,40,0)']]); c.restore();
 }
 const signs = $('sign'); let signed = ''; // the sign has its own canvas, three times as sharp, so it stays bright when the weather dims the birds
-function hang() { const t = shopOf(view()).roof || '', m = visit ? 0 : S.mood, hue = tintOf('roof'), k = t + '|' + m + '|' + hue; if (signed === k) return; signed = k; const c = signs.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, signs.width, signs.height); c.setTransform(3, 0, 0, 3, -SIGN[0] * 3, -SIGN[1] * 3); writing(c, t, GLOW[m], hue); }
+function hang() { const t = shopOf(view()).roof || '', m = gloomy(), hue = tintOf('roof'), k = t + '|' + m + '|' + hue; if (signed === k) return; signed = k; const c = signs.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, signs.width, signs.height); c.setTransform(3, 0, 0, 3, -SIGN[0] * 3, -SIGN[1] * 3); writing(c, t, GLOW[m], hue); }
 document.fonts?.load('400 60px Gabarito').then(() => { strung = {}; signed = ''; hang(); }, () => {});
 
 /* ---------- colours: one part of every store item can be painted ----------
    S.shop.tint = { car: '1f4fd8' } holds the chosen colours; an item that isn't there has its own. DYE in data.js (art/dye.py) says for each item where it is in its sheet, its own
    colour, how it takes a new one, and how bright it is in each weather. scenes/dye.webp holds a stencil for each, white where the colour goes, laid end to end (three pictures for a car).
    'paint' is for the cars, which come with a picture in white paint and one in black: every colour is mixed from the two, so that what the car reflects stays. 'coat' keeps the shine on top of a coloured surface, 'plain' is for things that were white or grey, and 'shades' turns every colour in a pattern into a shade of the new one. */
-const PAINT = 5, tintOf = (k, s = shopOf(view())) => /^[0-9a-f]{6}$/.test(s.tint?.[k]) ? s.tint[k] : '';
+const PAINT = 5, whole = k => k.startsWith('crow') ? 'crow' : k, tintOf = (k, s = shopOf(view())) => /^[0-9a-f]{6}$/.test(s.tint?.[whole(k)]) ? s.tint[whole(k)] : ''; // the scarecrow's outfits have a stencil each
 const LINEAR = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4), SCREEN = Uint8ClampedArray.from({ length: 4097 }, (_, i) => 255 * ((i /= 4096) <= .0031308 ? i * 12.92 : 1.055 * i ** (1 / 2.4) - .055) + .5);
 const rgb = hex => [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16)), light = hex => rgb(hex).map(v => LINEAR[v]), show = v => SCREEN[Math.round(4096 * (v < .7 ? Math.max(0, v) : .7 + .3 * Math.tanh((v - .7) / .3)))]; // very bright paint fades softly to white
 const stencils = {}; let stencilFile = null; // the stencils that are ready: { w, h, a }
@@ -926,8 +932,8 @@ function recolour(k, hex, im, sx, sy, sw, sh, mx, my, m = 0) { // a piece of a p
 }
 const coats = {}; let trial = null; // the last colour each thing was painted; and { k, hex } while a colour is only being tried
 function cel(k, im, x, y, w, h) { // one picture from a sheet, in the colour it has now: what to give drawImage
-  const hex = trial ? trial.k === k ? trial.hex : tintOf(k, shopOf(S)) : tintOf(k); if (!hex) return [im, x, y, w, h]; const p = stencils[k]; if (!p?.ready) { stencil(k).catch(() => {}); return [im, x, y, w, h]; }
-  const [X, Y, W, H] = DYE[k].at; if (trial?.k === k) return [recolour(k, hex, im, x, y, w, h, x - X, y - Y), 0, 0, w, h];
+  const hex = trial ? trial.k === whole(k) ? trial.hex : tintOf(k, shopOf(S)) : tintOf(k); if (!hex) return [im, x, y, w, h]; const p = stencils[k]; if (!p?.ready) { stencil(k).catch(() => {}); return [im, x, y, w, h]; }
+  const [X, Y, W, H] = DYE[k].at; if (trial?.k === whole(k)) return [recolour(k, hex, im, x, y, w, h, x - X, y - Y), 0, 0, w, h];
   if (coats[k]?.hex !== hex) coats[k] = { hex, cv: recolour(k, hex, im, X, Y, W, H, 0, 0) }; return [coats[k].cv, x - X, y - Y, w, h];
 }
 const IN = { hills: ['hills', 'both'], trees: ['trees'], cliff: ['cliff'], pond: ['pond'], house: ['house'] }; // which pictures of the landscape each upgrade's colour is in
@@ -952,7 +958,7 @@ async function dress(cv) { // lays the bought upgrades over one picture of the l
 }
 const dressAll = () => document.querySelectorAll('.ups').forEach(dress);
 function flow(c, now) { // the waterfall, the fountain and their spray keep moving
-  const s = shopOf(view()), m = visit ? 0 : S.mood; if (still.matches || m > 3) return; const t = now / 1000, fr = v => v - Math.floor(v); c.save(); c.lineCap = 'round';
+  const s = shopOf(view()), m = gloomy(); if (still.matches || m > 3) return; const t = now / 1000, fr = v => v - Math.floor(v); c.save(); c.lineCap = 'round';
   if (s.cliff) {
     for (let i = 0; i < 150; i++) { const a = fr(i * .618034), z = fr(i * .3819 + .2), k = fr(t * (.42 + .22 * z) + z * 7), q = k * k * .6 + k * .4, x = 1529 + a * 143 - q * (11 + 5 * a), y = 305 + q * 212, l = 9 + 26 * q; c.strokeStyle = `rgba(255,255,255,${(.10 + .30 * z) * Math.min(1, k * 8, (1 - k) * 6)})`; c.lineWidth = .8 + 1.5 * z; c.beginPath(); c.moveTo(x, y); c.lineTo(x - l * .05, y + l); c.stroke(); }
     for (let i = 0; i < 9; i++) { const k = fr(t * .16 + i / 9), w = 26 + 46 * k; c.globalAlpha = .34 * Math.sin(Math.PI * k); c.drawImage(SPRAY, 1524 + fr(i * .618) * 126 - w + 10 * k, 518 - 30 * k - w * .6, w * 2, w * 1.2); } c.globalAlpha = 1;
@@ -1055,12 +1061,13 @@ function flockAt(b, s) { // where one bird is in the swirling flock: the middle 
 }
 function drawSwirl(c, now, here) {
   const t = now - swirl.t0; for (const b of swirl.birds) {
-    if (!art[b.id] || b.home && !here.includes(b.id)) continue; const w = b.home ? BIRDS[b.id].at : [b.side ? 1990 : -70, b.y, .1, 0], spot = m => { const q = ease((m - b.wait) / SWIRL.up) * (1 - ease((m - SWIRL.all + SWIRL.up + b.wait) / SWIRL.up)), [x, y, u] = flockAt(b, m / 1000); return [w[0] + (x - w[0]) * q, w[1] + (y - w[1]) * q, w[2] + (u - w[2]) * q, q]; };
+    if (!art[b.id] || b.home && !here.includes(b.id)) continue; const w = b.home ? nest(b.id) : [b.side ? 1990 : -70, b.y, .1, 0], spot = m => { const q = ease((m - b.wait) / SWIRL.up) * (1 - ease((m - SWIRL.all + SWIRL.up + b.wait) / SWIRL.up)), [x, y, u] = flockAt(b, m / 1000); return [w[0] + (x - w[0]) * q, w[1] + (y - w[1]) * q, w[2] + (u - w[2]) * q, q]; };
     const [x, y, u, q] = spot(t), [p, r] = spot(t + 60), up = q > 0, face = !up ? w[3] : p > x ? 1 : 0; b.face = up && Math.abs(p - x) < .6 ? b.face ?? face : face; // not flickering when it flies straight up or down
     paint(c, b.id, x, y, u, b.face, up ? { ...REST, air: true, tilt: Math.max(-16, Math.min(16, (y - r) * 1.6)), flap: .15 + .85 * Math.cos(now / 34 + b.ph) } : REST);
   }
 }
 window.Folk = { get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF, land: s => landOf(s), unland: (t, r) => unland(t, r) }; // only for art/test.html
+window.DaysTest = days.test;
 function folkShot(x, k) { // on the store's card
   if (k === 'canoe') { folk(x, 'canoe', 7, 2, 1725, 668, 1.35); const [u, v] = FOLK.canoe.smoke[7][2]; for (let i = 0; i < 6; i++) { const r = 5 + i * 3.2; x.globalAlpha = .9 - i * .13; x.drawImage(FUME, 1725 + u * 1.35 + i * i * .9 - r, 668 + v * 1.35 - i * 9 - r, r * 2, r * 2); } x.globalAlpha = 1; }
   else if (k === 'glider') { const p = { x: 1040, y: 262, z: 1.12, way: 0 }; trail(x, p, 1, 0); folk(x, 'glider', 23, 0, p.x, p.y, p.z); } else { const f = FOLK.didge; x.drawImage(...cel('didge', props.folk.im, 0, f.y, ...f.cell), ...f.box); }
@@ -1072,7 +1079,7 @@ const HOP = 1500, EAT = 2600; // the flight each way, and one round of pecking
 function watcher(now, birds) { // returns the pose to draw
   if (still.matches || !birds.length) return 0;
   if (!watching) { if (!nextWatch) nextWatch = now + 1500 + Math.random() * 4000; if (now < nextWatch) return 0;
-    const id = diner && Math.random() < .5 ? diner.id : pick(birds), at = diner?.id === id || guestOf(view()) === id ? TRAY : BIRDS[id].at, a = Math.atan2(at[0] - SEAT[0], (at[1] - SEAT[1]) * 3.6) * 180 / Math.PI;
+    const id = diner && Math.random() < .5 ? diner.id : pick(birds), at = diner?.id === id || guestOf(view()) === id ? TRAY : nest(id), a = Math.atan2(at[0] - SEAT[0], (at[1] - SEAT[1]) * 3.6) * 180 / Math.PI;
     const p = Object.keys(TURNED).reduce((x, y) => Math.abs(TURNED[y] - a) < Math.abs(TURNED[x] - a) ? y : x); watching = { t0: now, id, p: POSES.indexOf(p), ms: 3200 + Math.random() * 3200 }; if (diner?.id !== id && view().b[id]?.alive && !acts[id]) act(id, 'look', 1200); }
   const t = now - watching.t0; if (t > watching.ms + 560) { watching = null; nextWatch = now + 4000 + Math.random() * 9000; return 0; }
   return t < 280 || t > watching.ms + 280 ? 1 : watching.p;
@@ -1085,15 +1092,15 @@ function dine(now, birds) {
   if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const guest = guestOf(view()), free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i && i !== guest && leaving?.id !== i && hawk !== i && !swirl?.ids.has(i));
   if (now >= nextDiner && free.length) diner = { id: pick(free), t0: now, n: guest ? 0 : 2 + (Math.random() < .4) };
 }
-const SMALL = .115, side = id => TRAY[0] > BIRDS[id].at[0] ? 1 : 0; // how big a bird is on the feeder, and which way it faces there
+const SMALL = .115, side = id => TRAY[0] > nest(id)[0] ? 1 : 0; // how big a bird is on the feeder, and which way it faces there
 function flight(c, id, q, away, now, to = TRAY, small = SMALL) { // q: 0 at home, 1 at the feeder or on the glove
-  const w = BIRDS[id].at, dip = BIRDS[id].swim ? (RIG[id].feet[1] - BIRDS[id].swim) * small : 0, facing = to[0] > w[0] ? 1 : 0; q = Math.min(1, Math.max(0, q));
+  const w = nest(id), dip = BIRDS[id].swim ? (RIG[id].feet[1] - BIRDS[id].swim) * small : 0, facing = to[0] > w[0] ? 1 : 0; q = Math.min(1, Math.max(0, q));
   paint(c, id, w[0] + (to[0] - w[0]) * q, w[1] + (to[1] - dip - w[1]) * q - Math.sin(Math.PI * q) * 70, w[2] + (small - w[2]) * q, away ? facing : 1 - facing, { ...REST, air: true, tilt: 7 * Math.sin(Math.PI * q), flap: .15 + .85 * Math.cos(now / 38) });
 }
 const ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 const perch = (c, id, p) => paint(c, id, TRAY[0], TRAY[1], SMALL, side(id), { ...p, dx: 0, air: true, dry: true });
 function drawDiner(c, now) {
-  const { id, t0, n } = diner, t = now - t0, eat = EAT * n, w = BIRDS[id].at;
+  const { id, t0, n } = diner, t = now - t0, eat = EAT * n, w = nest(id);
   if (!n) { const near = Math.max(.35, 1 - 60 / Math.hypot(TRAY[0] - w[0], TRAY[1] - w[1])); return flight(c, id, near * ease(t < HOP ? t / HOP : 2 - t / HOP), t < HOP, now); } // taken: stops short and turns round
   if (t < HOP) flight(c, id, ease(t / HOP), true, now); else if (t < HOP + eat) perch(c, id, MOVES.feed.f((t - HOP) % EAT / EAT, 0, id)); else flight(c, id, 1 - ease((t - HOP - eat) / HOP), false, now);
 }
@@ -1125,6 +1132,20 @@ const wares = [
   { k: 'trees', name: 'Trees', text: 'Giant redwoods tower over the wood, with silver birches, a copper beech and bluebells.' },
   { k: 'hills', name: 'Mountains', text: 'A fairytale castle above its own little town, and crags and thick heather on the moor.' },
   { k: 'house', name: 'House', text: 'Wisteria in flower round the cottage, new thatch, shutters and lanterns.' },
+  'Somerset days out',
+  { k: 'fiesta', name: 'Balloon fiesta', text: 'A dozen hot air balloons drift over the hills for a minute. At night their burners light them up.' },
+  { k: 'fest', name: 'Glastonbury weekend', text: 'A tiny pyramid stage, tents and a crowd appear in the meadow, with a live set. It always ends in mud.' },
+  { k: 'carnival', name: 'Carnival night', text: 'It goes dark, and a carnival cart covered in hundreds of bulbs rolls past the cottage with its own band.' },
+  { k: 'cheese', name: 'Cheese rolling', text: 'A cheddar bounces down the hill with six people tumbling after it. Pick the right one and win 900 seeds.' },
+  'Somerset favourites',
+  { k: 'press', name: 'Cider press', text: 'It stands under the apple tree with its barrels. Press it to pour a pint for the person in the chair, then watch their binoculars.' },
+  { k: 'crow', name: 'Scarecrow', text: 'It comes with four outfits. Your birds aren’t scared of any of them.' },
+  { k: 'train', name: 'Steam train', text: 'It puffs along the foot of the hills every few minutes, whistle and all.' },
+  { k: 'boat', name: 'Narrowboat', text: 'It’s moored on the pond, with smoke from the chimney and a dog asleep on the roof. You choose its name.' },
+  { k: 'beast', name: 'The Beast of Exmoor', text: 'A big black cat that crosses the far meadow very rarely. Press it before it goes to win 100 seeds.' },
+  { k: 'crop', name: 'Crop circle', text: 'Your favourite bird appears in the long grass overnight. Now and then somebody comes back to check their work.' },
+  'Music',
+  { k: 'player', name: 'Record player', text: 'It stands by the garden path. Press it to buy records and play them. There are seven, 200 seeds each, from jazz piano to drum and bass.' },
   'People',
   { k: 'sheikh', name: 'A sheikh', text: 'He walks all round your landscape. If an eagle lives there, it flies down to his glove to be fed. Press him to bet up to 1,000 seeds on a bird call.' },
   { k: 'didge', name: 'A didgeridoo player', text: 'He sits under the apple tree. Press him, and as he plays 15 birds take off and swirl over your landscape in a murmuration.' },
@@ -1144,40 +1165,47 @@ const wares = [
   { k: 'roof', name: 'Lights on the roof', text: 'Up to 15 letters and spaces, strung in small lights. New words replace the old.' },
   { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed. Press it to choose a bird to stay there, for 200 seeds.' }
 ];
-const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240], cliff: [1130, 150, 790], pond: [560, 610, 560], trees: [0, 0, 1250], hills: [230, 0, 960], house: [730, 430, 440], sheikh: [1080, 610, 215], canoe: [1575, 560, 300], glider: [660, 40, 480], didge: [195, 730, 230] }; // the part of the landscape each card shows: left, top, width
+const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240], cliff: [1130, 150, 790], pond: [560, 610, 560], trees: [0, 0, 1250], hills: [230, 0, 960], house: [730, 430, 440], sheikh: [1080, 610, 215], canoe: [1575, 560, 300], glider: [660, 40, 480], didge: [195, 730, 230], ...days.FRAME }; // the part of the landscape each card shows: left, top, width
 let backdrop; const ground = () => backdrop ||= load('scenes/world.jpg').catch(e => { backdrop = null; throw e; });
 async function shot(c, k, text, hex, frame) { // the item as it would look in this player's own landscape
   const up = UPS.includes(k), own = shopOf(S), [l, t, w] = frame || SHOT[k] || SHOT.car, x = c.getContext('2d'), z = c.width / w, put = () => { x.setTransform(z, 0, 0, z, -l * z, -t * z); x.imageSmoothingQuality = 'high'; };
-  try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...own, [k]: true } : own), 0, { ...landTint(own), ...(up && hex !== undefined && { [k]: hex }) }), up || k === 'roof' ? 0 : prop(k), hex && k !== 'roof' ? stencil(k) : 0]); if (c.dataset.hex !== undefined && c.dataset.hex !== hex) return; put(); trial = { k, hex: hex ?? tintOf(k, own) }; if (trial.hex && !up && k !== 'roof' && !stencils[k]?.ready) { trial = null; await stencil(k); trial = { k, hex: tintOf(k, own) }; } x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text, GLOW[0], hex ?? tintOf(k, own)); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(...cel('sheikh', props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h), p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (FOLK[k]) folkShot(x, k); else if (!up) stand(x, k, frame || k.length > 1 ? 0 : 5); } catch {} finally { trial = null; }
+  try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...own, [k]: true } : own), 0, { ...landTint(own), ...(up && hex !== undefined && { [k]: hex }) }), up || k === 'roof' ? 0 : days.FRAME[k] ? days.cardReady(k, own) : prop(k), hex && DYE[k] ? stencil(outfit(k, own)) : 0]); if (c.dataset.hex !== undefined && c.dataset.hex !== hex) return; put(); trial = { k, hex: hex ?? tintOf(k, own) }; if (trial.hex && !up && DYE[k] && !stencils[outfit(k, own)]?.ready) { trial = null; await stencil(outfit(k, own)); trial = { k, hex: tintOf(k, own) }; } x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text, GLOW[0], hex ?? tintOf(k, own)); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(...cel('sheikh', props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h), p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (FOLK[k]) folkShot(x, k); else if (days.FRAME[k]) days.card(x, k, own); else if (!up) stand(x, k, frame || k.length > 1 ? 0 : 5); } catch {} finally { trial = null; }
 }
 function store() {
   const s = shopOf(S); $('purse').textContent = `You have ${seedsText(S.seeds)}`;
   $('wares').replaceChildren(...wares.map(w => {
     if (typeof w === 'string') { const h = document.createElement('h2'); h.className = 'aisle'; h.textContent = w; return h; } const { k, name, text } = w;
-    const c = document.createElement('article'), has = k !== 'roof' && s[k], person = k.length === 1, car = GARAGE.includes(k), swap = person || car, out = has && (person ? sitter(s) === k : car && parked(s) === k), b = document.createElement('button'), can = S.seeds >= price(k); c.className = 'card'; c.dataset.k = k;
-    c.innerHTML = `<canvas width="480" height="300" aria-hidden="true"></canvas><div><h2>${name}</h2><p>${text}</p>${k === 'roof' ? `<label for="roofIn">Your words</label><input id="roofIn" maxlength="${ROOFMAX}" autocomplete="off" enterkeyhint="done"><small id="roofMsg" role="status"></small>` : ''}</div>`;
-    b.className = 'go'; b.textContent = out && car ? 'Parked by the cottage' : out || has && !swap ? 'In your landscape' : has ? car ? 'Park this one, free' : 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(price(k))}` : `Costs ${seedsText(price(k))}`; b.disabled = has ? out || !swap : !can; b.onclick = () => purchase(k); c.lastChild.append(b); if (k === 'roof' ? s.roof : has) { const d = document.createElement('button'); d.className = 'tint'; d.textContent = 'Change colour'; d.setAttribute('aria-label', `Change colour: ${name}`); d.onclick = () => dyeCard(k); c.lastChild.append(d); }
+    const c = document.createElement('article'), event = days.EVENTS.includes(k), has = k !== 'roof' && !event && s[k], person = k.length === 1, car = GARAGE.includes(k), swap = person || car, out = has && (person ? sitter(s) === k : car && parked(s) === k), b = document.createElement('button'), can = S.seeds >= price(k); c.className = 'card'; c.dataset.k = k;
+    c.innerHTML = `<canvas width="480" height="300" aria-hidden="true"></canvas><div><h2>${name}</h2><p>${text}</p>${k === 'boat' ? `<label for="boatIn">Its name</label><input id="boatIn" maxlength="${ROOFMAX}" autocomplete="off" enterkeyhint="done"><small id="boatMsg" role="status"></small>` : ''}${k === 'crow' && has ? `<div class="outfits" role="group" aria-label="Outfit">${days.DRESS.map((n, i) => `<button data-i="${i}" aria-pressed="${i === (s.dress | 0)}">${n}</button>`).join('')}</div>` : ''}${k === 'roof' ? `<label for="roofIn">Your words</label><input id="roofIn" maxlength="${ROOFMAX}" autocomplete="off" enterkeyhint="done"><small id="roofMsg" role="status"></small>` : ''}</div>`;
+    b.className = 'go'; b.textContent = out && car ? 'Parked by the cottage' : out || has && !swap ? 'In your landscape' : has ? car ? 'Park this one, free' : 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(price(k))}` : `Costs ${seedsText(price(k))}`; b.disabled = has ? out || !swap : !can; b.onclick = () => purchase(k); c.lastChild.append(b);
+    if (event) { b.textContent = days.busy() ? 'Wait for this one to end' : k === 'cheese' ? `Pick a runner for ${seedsText(price(k))}` : can ? `Watch it for ${seedsText(price(k))}` : `Costs ${seedsText(price(k))}`; b.disabled = days.busy() || !can; }
+    if (k === 'crop') { b.textContent = has ? 'Choose another bird, free' : can ? `Choose a bird for ${seedsText(price(k))}` : `Costs ${seedsText(price(k))}`; b.disabled = days.busy() || !has && !can; } if (k === 'player' && has) { b.textContent = 'Records'; b.disabled = false; }
+    if (k === 'crow') c.querySelectorAll('.outfits button').forEach(o => { o.onclick = () => { S.shop = { ...shopOf(S), dress: +o.dataset.i }; save(); hud(); dirty = true; c.querySelectorAll('.outfits button').forEach(q => q.setAttribute('aria-pressed', q === o)); shot(c.firstChild, k); }; });
+    if (k === 'boat') { const i = c.querySelector('input'), tell = t => { c.querySelector('#boatMsg').textContent = t; }, label = () => { if (has) { const n = roofText(i.value); b.textContent = n === (s.boatName || '') ? 'In your landscape' : 'Paint the name, free'; b.disabled = n === (s.boatName || ''); } }; i.value = s.boatName || ''; label(); i.oninput = () => { tell(''); label(); }; i.onkeydown = e => { if (e.key === 'Enter' && !b.disabled) b.click(); }; }
+    if (k === 'roof' ? s.roof : DYE[k] || k === 'carnival' ? event ? s[k] : has : false) { const d = document.createElement('button'); d.className = 'tint'; d.textContent = 'Change colour'; d.setAttribute('aria-label', `Change colour: ${name}`); d.onclick = () => dyeCard(k); c.lastChild.append(d); }
     const cv = c.firstChild; if (k === 'roof') { const i = c.querySelector('input'), show = () => shot(cv, k, roofText(i.value)); i.value = s.roof || ''; i.oninput = () => { c.querySelector('#roofMsg').textContent = ''; show(); }; i.onkeydown = e => { if (e.key === 'Enter' && !b.disabled) b.click(); }; show(); } else shot(cv, k);
     return c;
   }));
 }
-function spotOf(k) { const box = PLOT[k] || BOX[file(k)]; return box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : k === 'didge' ? 310 : k === 'canoe' ? 1650 : k === 'glider' ? 600 : 950; } // where a phone should look
+function spotOf(k) { if (days.FRAME[k]) return days.middle(k); const box = PLOT[k] || BOX[file(k)]; return box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : k === 'didge' ? 310 : k === 'canoe' ? 1650 : k === 'glider' ? 600 : 950; } // where a phone should look
 function purchase(k) {
+  if (k === 'cheese') return days.runners(); if (k === 'crop') return days.cropCard(); if (days.EVENTS.includes(k)) return busy ? undefined : days.start(k); if (k === 'player' && shopOf(S).player) return days.records();
+  if (k === 'boat') { const n = roofText($('boatIn').value).replace(/~/g, ''), own = shopOf(S).boat; if (rude(n)) { $('boatMsg').textContent = 'Please choose a different name.'; $('boatIn').focus(); return; } if (busy || S.over || !own && S.seeds < price(k)) return; S.shop = { ...shopOf(S), boatName: n }; if (own) { save(); hud(); dirty = true; sheet('', false); return say(n ? '<b>The new name is on the boat.</b>' : '<b>The name has been painted over.</b>'); } }
   const s = shopOf(S), person = k.length === 1, car = GARAGE.includes(k), has = k !== 'roof' && s[k]; if (busy || S.over || has && !person && !car || !has && S.seeds < price(k)) return; let roof = s.roof; const cost = price(k);
   if (k === 'roof') { roof = roofText($('roofIn').value); const m = !roof ? 'Type some words first.' : rude(roof) ? 'Please choose different words.' : roof === s.roof ? 'That’s already on your roof.' : ''; if (m) { $('roofMsg').textContent = m; $('roofIn').focus(); return; } }
   S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }), ...(car && { parked: k }) }; if (k === 'sheikh') sheikh = null; canoe = k === 'canoe' ? null : canoe; glider = k === 'glider' ? null : glider; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-cost, $('chip'));
   if (fit.pans) $('world').scrollTo({ left: spotOf(k) / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
   const named = wares.find(w => w.k === k).name;
-  say({ cliff: '<b>The cliffs have a waterfall.</b> Look for the rainbow in fine weather.', pond: '<b>The fountain is running.</b>', trees: '<b>The redwoods have grown.</b>', hills: '<b>There’s a castle on the hill.</b> Its windows light up at night.', house: '<b>The wisteria is in flower.</b>', sheikh: `<b>He’s on his way.</b> ${owned().some(eagle) ? 'Watch for your eagle flying to his glove.' : 'When an eagle lives in your landscape, it will fly to his glove.'}`, canoe: '<b>He’s on the water.</b> Watch him paddle up to the cliffs and back.', glider: '<b>He’s in the air.</b> Keep an eye out for his banner.', didge: '<b>He’s sitting under the apple tree.</b> Press him to call up a murmuration.', roof: '<b>Your words are up in lights.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}` }[k] || `<b>The ${named} is parked beside the cottage.</b>`);
+  if (days.FRAME[k]) days.ready(k).catch(() => {}); say({ press: '<b>The press is under the apple tree.</b> Press it to pour a pint.', crow: '<b>The scarecrow is up.</b> Change its outfit in the store. The birds have already moved in.', train: '<b>The line is open.</b> The first train is on its way.', boat: '<b>Your boat has moored on the pond.</b> Mind the dog.', beast: '<b>Something is out there.</b> Watch the far end of the meadow, and be quick.', player: '<b>The record player is by the garden path.</b> Press it to buy your first record.', cliff: '<b>The cliffs have a waterfall.</b> Look for the rainbow in fine weather.', pond: '<b>The fountain is running.</b>', trees: '<b>The redwoods have grown.</b>', hills: '<b>There’s a castle on the hill.</b> Its windows light up at night.', house: '<b>The wisteria is in flower.</b>', sheikh: `<b>He’s on his way.</b> ${owned().some(eagle) ? 'Watch for your eagle flying to his glove.' : 'When an eagle lives in your landscape, it will fly to his glove.'}`, canoe: '<b>He’s on the water.</b> Watch him paddle up to the cliffs and back.', glider: '<b>He’s in the air.</b> Keep an eye out for his banner.', didge: '<b>He’s sitting under the apple tree.</b> Press him to call up a murmuration.', roof: '<b>Your words are up in lights.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}` }[k] || `<b>The ${named} is parked beside the cottage.</b>`);
 }
 /* The colour wheel. Every change costs PAINT seeds, going back to the item's own colour too. */
-const PART = { cliff: ['Cliffs', 'the wildflowers'], pond: ['Pond', 'the water lily flowers'], trees: ['Trees', 'the apples'], hills: ['Mountains', 'the castle roofs'], house: ['House', 'the wisteria flowers'], roof: ['Lights on the roof', 'the lights'], m: ['Man with binoculars', 'his jumper'], f: ['Woman with binoculars', 'her sun hat'], sheikh: ['Sheikh', 'his long outer robe'], canoe: ['Canoe', 'the canoe'], glider: ['Paraglider', 'the wing'], didge: ['Didgeridoo player', 'his T-shirt'], feeder: ['Bird feeder', 'its roof'] };
-const partOf = k => PART[k] || [wares.find(w => w.k === k).name, 'the paintwork'], CLOSE = { cliff: [1180, 175, 560], pond: [660, 735, 420], trees: [20, 520, 460], hills: [900, 20, 330], house: [745, 495, 330], roof: [770, 440, 360], m: [672, 625, 160], f: [672, 625, 160], feeder: [780, 610, 130], sheikh: [1130, 610, 165] };
+const PART = { cliff: ['Cliffs', 'the wildflowers'], pond: ['Pond', 'the water lily flowers'], trees: ['Trees', 'the apples'], hills: ['Mountains', 'the castle roofs'], house: ['House', 'the wisteria flowers'], roof: ['Lights on the roof', 'the lights'], m: ['Man with binoculars', 'his jumper'], f: ['Woman with binoculars', 'her sun hat'], sheikh: ['Sheikh', 'his long outer robe'], canoe: ['Canoe', 'the canoe'], glider: ['Paraglider', 'the wing'], didge: ['Didgeridoo player', 'his T-shirt'], feeder: ['Bird feeder', 'its roof'], fiesta: ['Balloon fiesta', 'the red on every balloon'], carnival: ['Carnival night', 'the bulbs'], crow: ['Scarecrow', 'its coat'], train: ['Steam train', 'the engine and carriages'], boat: ['Narrowboat', 'the cabin'], player: ['Record player', 'the horn'] };
+const partOf = k => PART[k] || [wares.find(w => w.k === k).name, 'the paintwork'], CLOSE = { cliff: [1180, 175, 560], pond: [660, 735, 420], trees: [20, 520, 460], hills: [900, 20, 330], house: [745, 495, 330], roof: [770, 440, 360], m: [672, 625, 160], f: [672, 625, 160], feeder: [780, 610, 130], sheikh: [1130, 610, 165], crow: [1385, 760, 190], train: [740, 345, 230], boat: [960, 700, 290], player: [980, 635, 130] };
 const hsv = (h, s, v) => { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)].map(n => n.toString(16).padStart(2, '0')).join(''); };
 const unhsv = hex => { const [r, g, b] = rgb(hex).map(v => v / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b); return { h: (d ? v === r ? (g - b) / d % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4 : 0) * 60 + (d && (v === r && g < b) ? 360 : 0), s: v ? d / v : 0, v }; };
 const nameOf = ({ h, s, v }) => { if (v < .13) return 'black'; if (s < .1) return v > .88 ? 'white' : v > .5 ? 'light grey' : 'dark grey'; const n = [[12, 'red'], [42, 'orange'], [68, 'yellow'], [160, 'green'], [195, 'turquoise'], [255, 'blue'], [290, 'purple'], [345, 'pink'], [361, 'red']].find(e => h < e[0])[1]; return n === 'orange' && v < .62 ? 'brown' : n === 'red' && s < .55 && v > .7 ? 'pink' : (v < .5 ? 'dark ' : s < .5 && v > .7 ? 'pale ' : '') + n; };
 let mix = null, mixing = 0; // the colour being chosen: { k, h, s, v }
-const mixed = () => hsv(mix.h, mix.s, mix.v), ownColour = k => DYE[k]?.own.slice(1) || 'ffc766';
+const mixed = () => hsv(mix.h, mix.s, mix.v), outfit = (k, s = shopOf(S)) => k === 'crow' && s.dress ? 'crow' + s.dress : k, ownColour = k => DYE[outfit(k)]?.own.slice(1) || 'ffc766';
 function dyeCard(k) {
   const s = shopOf(S), now = tintOf(k, s), [name, part] = partOf(k); if (k === 'roof' ? !s.roof : !s[k]) return; mix = { k, ...unhsv(now || ownColour(k)) }; delete $('dyeShot').dataset.hex; const c = $('dyeShot').getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 640, 400);
   $('dyeTitle').textContent = name; $('dyeText').textContent = `Choose a colour for ${part}. Each change costs ${seedsText(PAINT)}, and you have ${seedsText(S.seeds)}.`; $('dyeBack').hidden = !now; $('dyeBack').disabled = S.seeds < PAINT; $('dyeBack').textContent = `Go back to the first colour for ${seedsText(PAINT)}`; mix.old = true; wheel(); sheet('dye');
@@ -1205,23 +1233,26 @@ $('openStore').onclick = () => { store(); sheet('store'); };
    The third part has a letter for each thing on show (LETTERS) and a number for each radioactive badge.
    The first two are bits in the order of ORDER, four birds to a character, so new birds may only ever be added at its end. */
 const bits = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 4) o += [0, 1, 2, 3].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0).toString(16); return o; };
-const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', qashqai: 'q', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's', canoe: 'n', glider: 'y', didge: 'z' };
+const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', qashqai: 'q', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's', canoe: 'n', glider: 'y', didge: 'z', press: 'i', crow: 'k', train: 'r', boat: 'e', beast: 'v', crop: 'l', player: 'u' };
 /* With colours, the parts are divided by ~ and start with one, birds are packed six to a character to make room, and the last part has three characters for each of worn() in turn, or * for a thing in its own colour. */
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', pack6 = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 6) o += B64[[0, 1, 2, 3, 4, 5].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0)]; return o; };
-const worn = p => ['cliff', 'pond', 'trees', 'hills', 'house', 'roof', sitter(p), 'feeder', parked(p), 'sheikh', 'canoe', 'glider', 'didge'], small6 = hex => { const n = rgb(hex).map(v => Math.round(v / 255 * 63)); return n.map(v => B64[v]).join(''); }, big6 = t => [...t].map(c => Math.round(B64.indexOf(c) / 63 * 255).toString(16).padStart(2, '0')).join('');
+const worn = p => ['cliff', 'pond', 'trees', 'hills', 'house', 'roof', sitter(p), 'feeder', parked(p), 'sheikh', 'canoe', 'glider', 'didge', 'crow', 'train', 'boat', 'player'], small6 = hex => { const n = rgb(hex).map(v => Math.round(v / 255 * 63)); return n.map(v => B64[v]).join(''); }, big6 = t => [...t].map(c => Math.round(B64.indexOf(c) / 63 * 255).toString(16).padStart(2, '0')).join('');
 const coloursOf = p => worn(p).map(k => k && p[k] && tintOf(k, p) ? small6(tintOf(k, p)) : '*').join('').replace(/\*+$/, '');
-const landOf = s => { const c = coloursOf(shopOf(s)), t = plainLand(s); if (!c) return t; const [, , things, ...rest] = t.split('.'), guest = rest.find(v => /^[a-z]/.test(v)) || '', years = rest.find(v => /^\d/.test(v)) || ''; return `~${pack6(i => s.b[i]?.own)}~${pack6(i => s.b[i]?.own && s.b[i].alive)}~${things}~${guest}~${years}~${c}`; };
-const plainLand = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh', 'canoe', 'glider', 'didge'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
+const four = v => Math.round(v / 255 * 15), small4 = hex => { const [r, g, b] = rgb(hex).map(four); return B64[r << 2 | g >> 2] + B64[(g & 3) << 4 | b]; }, big4 = t => { const n = B64.indexOf(t[0]) << 6 | B64.indexOf(t[1]); return [n >> 8, n >> 4 & 15, n & 15].map(v => (v * 17).toString(16).padStart(2, '0')).join(''); }; // two characters for a colour
+/* A scarecrow's outfit, the bird in the crop circle and the boat's name come after the colours, such as "2AZOtter Nonsense". A row that would be too long for the rules starts with ^ and has two characters for each colour, and two letters for the bird that stays at the feeder. */
+const extrasOf = p => { const n = p.crop ? ORDER.indexOf(p.crop) : -1, t = `${p.crow ? p.dress | 0 : 0}${n < 0 ? '..' : B64[n >> 6] + B64[n & 63]}${p.boat ? p.boatName || '' : ''}`; return t === '0..' ? '' : t; };
+const landOf = s => { const c = coloursOf(shopOf(s)), x = extrasOf(shopOf(s)), t = plainLand(s); if (!c && !x) return t; const [, , things, ...rest] = t.split('.'), guest = rest.find(v => /^[a-z]/.test(v)) || '', years = rest.find(v => /^\d/.test(v)) || ''; const row = (m, c) => `${m}${pack6(i => s.b[i]?.own)}~${pack6(i => s.b[i]?.own && s.b[i].alive)}~${things}~${m === '^' && guest ? 'abcdefghijklmnopqrstuvwxyz'[Math.floor(ORDER.indexOf(guest) / 26)] + 'abcdefghijklmnopqrstuvwxyz'[ORDER.indexOf(guest) % 26] : guest}~${years}~${c}${x && '~' + x}`, full = row('~', c); return full.length <= 200 ? full : row('^', worn(shopOf(s)).map(k => k && shopOf(s)[k] && tintOf(k, shopOf(s)) ? small4(tintOf(k, shopOf(s))) : '*').join('').replace(/\*+$/, '')); };
+const plainLand = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh', 'canoe', 'glider', 'didge', ...days.KEPT].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
 const yearText = y => { const t = [1, 2, 3, 4, 5].map(n => Math.min(inTier(n).length, Math.max(0, y?.[n] | 0))).join('-').replace(/(-0)+$/, ''); return t === '0' ? '' : '.' + t; }; // the best big year in each tier, such as ".27-0-12"
 function unland(t, roof) { // null if there is nothing to visit
-  const n = /^~([\w-]{1,60})~([\w-]{1,60})~([a-z1-5]{0,20})~([a-z]{0,30})~([\d-]{0,14})~((?:\*|[\w-]{3}){1,13})$/.exec(typeof t === 'string' ? t : ''); if (n) { const hex = s => { const v = [...s].flatMap(c => [0, 1, 2, 3, 4, 5].map(j => B64.indexOf(c) >> j & 1)).slice(0, ORDER.length); return Array.from({ length: Math.ceil(v.length / 4) }, (_, i) => v.slice(i * 4, i * 4 + 4).reduce((a, b, j) => a + (b << j), 0).toString(16)).join(''); };
-    const o = unland([hex(n[1]), hex(n[2]), n[3], n[4], n[5]].filter((v, i) => i < 3 || v).join('.'), roof), c = n[6].match(/\*|[\w-]{3}/g); if (o) o.shop.tint = Object.fromEntries(worn(o.shop).map((k, i) => [k, c[i]]).filter(e => e[0] && e[1] && e[1] !== '*').map(([k, v]) => [k, big6(v)])); return o; }
-  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([a-z1-5]{0,20})(?:\.([a-z]{1,30}))?(?:\.(\d{1,2}(?:-\d{1,2}){0,4}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
+  const n = /^[~^]([\w-]{1,60})~([\w-]{1,60})~([a-z1-5]{0,30})~([a-z]{0,30})~([\d-]{0,14})~((?:\*|[\w-]{3}){0,17}|(?:\*|[\w-]{2}){0,17})(?:~([0-3])(\.\.|[\w-]{2})([^~]{0,15}))?$/.exec(typeof t === 'string' ? t : ''); if (n) { const two = t[0] === '^'; if (two && n[4]) n[4] = ORDER[(n[4].charCodeAt(0) - 97) * 26 + n[4].charCodeAt(1) - 97] || ''; const hex = s => { const v = [...s].flatMap(c => [0, 1, 2, 3, 4, 5].map(j => B64.indexOf(c) >> j & 1)).slice(0, ORDER.length); return Array.from({ length: Math.ceil(v.length / 4) }, (_, i) => v.slice(i * 4, i * 4 + 4).reduce((a, b, j) => a + (b << j), 0).toString(16)).join(''); };
+    const o = unland([hex(n[1]), hex(n[2]), n[3], n[4], n[5]].filter((v, i) => i < 3 || v).join('.'), roof), c = n[6].match(two ? /\*|[\w-]{2}/g : /\*|[\w-]{3}/g) || []; if (o && n[7]) { const name = roofText(n[9]), at = n[8] === '..' ? '' : ORDER[B64.indexOf(n[8][0]) * 64 + B64.indexOf(n[8][1])]; Object.assign(o.shop, { dress: +n[7], ...(o.shop.crop && { crop: at || '' }), boatName: rude(name) ? '' : name }); } if (o) o.shop.tint = Object.fromEntries(worn(o.shop).map((k, i) => [k, c[i]]).filter(e => e[0] && e[1] && e[1] !== '*').map(([k, v]) => [k, two ? big4(v) : big6(v)])); return o; }
+  const m = /^([0-9a-f]{1,80})\.([0-9a-f]{1,80})\.([a-z1-5]{0,30})(?:\.([a-z]{1,30}))?(?:\.(\d{1,2}(?:-\d{1,2}){0,4}))?$/.exec(typeof t === 'string' ? t : ''); if (!m) return null; const has = (s, i) => (parseInt(s[i >> 2] || '0', 16) >> (i & 3)) & 1, b = {};
   ORDER.forEach((id, i) => { if (has(m[1], i)) b[id] = { own: true, alive: !!has(m[2], i) }; }); const f = k => m[3].includes(k), r = roofText(typeof roof === 'string' ? roof : '');
   return { b, shop: { roof: rude(r) ? '' : r, m: f('m'), f: f('f'), who: f('f') ? 'f' : 'm', feeder: f('d'), guest: Object.hasOwn(b, m[4] || '') ? m[4] : '', ...Object.fromEntries(Object.keys(LETTERS).filter(k => f(LETTERS[k])).map(k => [k, true])) }, sets: Object.fromEntries([1, 2, 3, 4, 5].filter(n => f(n)).map(n => [n, true])), years: Object.fromEntries((m[5] || '').split('-').map((v, i) => [i + 1, Math.min(inTier(i + 1).length, Number(v) || 0)])) };
 }
 function visitTo(r) { // r is a leaderboard row, or null to come home
-  visit = r && r.land; watching = diner = landing = settling = leaving = sheikh = canoe = glider = swirl = null; hawk = ''; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
+  visit = r && r.land; watching = diner = landing = settling = leaving = sheikh = canoe = glider = swirl = null; days.away(); hawk = ''; nextWatch = nextDiner = 0; for (const k in acts) delete acts[k]; $('spot').replaceChildren(); sheet('', false); Sound.hush();
   $('hud').hidden = $('tray').hidden = !!visit; $('visit').hidden = !visit; weather(true); hud(); dirty = true; if (!visit) { prizeSoon(); return welcome(); }
   const n = Object.keys(visit.b).length; $('vBadge').innerHTML = stack(r.tier, r.land.sets, r.land.years) + emblem(r.name); $('vName').textContent = `${r.name}, ${n} ${n === 1 ? 'bird' : 'birds'}`; say(n ? 'You’re visiting. Press a bird to hear it and read about it.' : 'You’re visiting. No birds have moved in here yet.');
   $('world').scrollLeft = (fit.w - innerWidth) / 2; $('vBack').focus({ preventScroll: true });
@@ -1251,7 +1282,7 @@ function birdList() {
   }));
 }
 $('openBirds').onclick = () => { birdList(); sheet('birds'); };
-function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key, ...(S.sets && { sets: S.sets }), ...(S.years && { years: S.years }) }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = sheikh = canoe = glider = swirl = null; hawk = ''; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
+function restart() { clearTimeout(prizeTimer); const best = S.best; const { name, key } = S; S = { ...fresh(), name, key, ...(S.sets && { sets: S.sets }), ...(S.years && { years: S.years }) }; S.best = best; shown = S.seeds; last = null; landing = diner = watching = settling = leaving = sheikh = canoe = glider = swirl = null; days.reset(); hawk = ''; $('spot').replaceChildren(); save(); sheet('', false); hud(); weather(); welcome(); dirty = true; }
 const menu = sure => { $('menuMain').hidden = sure; $('menuSure').hidden = !sure; sheet('menu'); (sure ? $('keep') : $('menuMain').querySelector('.go')).focus({ preventScroll: true }); };
 $('openMenu').onclick = $('keep').onclick = () => menu(false);
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => $(b.dataset.open).click());

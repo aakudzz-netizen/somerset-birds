@@ -76,12 +76,13 @@ const Sound = (() => {
     };
     return { step };
   }
-  const BANDS = { soft: [makeBand, STEP], year: [makeDark, DARK] }, bands = {}; let mode = 'soft';
-  function mood(m) { // changes the music, one fading into the other
+  const play = r => [(c, out) => ({ step: r.make(RECORDS.kit(c, out)) }), 60 / r.bpm / r.per]; // the bands in records.js
+  const BANDS = { soft: [makeBand, STEP], year: [makeDark, DARK], fest: play(RECORDS.sets.fest), carnival: play(RECORDS.sets.carnival) }, bands = {}; let mode = 'soft';
+  function mood(m) { if (m === 'year') lift(); // changes the music, one fading into the other
     if (m === mode || !BANDS[m]) return; mode = m; if (!ctx) return; const t = ctx.currentTime; for (const k in bands) bands[k].bus.gain.setTargetAtTime(k === m ? 1 : 0, t, .4); band = bands[m] || null; if (band) { band.n = 0; band.at = t + .5; }
   }
   function tick() {
-    if (!ctx || ctx.state !== 'running' || !on.music) return;
+    if (!ctx || ctx.state !== 'running' || !on.music || deck) return;
     if (!band) { const bus = ctx.createGain(); bus.connect(tune); band = bands[mode] = { ...BANDS[mode][0](ctx, bus), bus, n: 0, at: ctx.currentTime + .15 }; }
     if (band.at < ctx.currentTime) band.at = ctx.currentTime + .05; // after a pause, carry on rather than rush to catch up
     while (band.at < ctx.currentTime + .5) { band.step(band.n++, band.at); band.at += BANDS[mode][1]; }
@@ -92,8 +93,8 @@ const Sound = (() => {
     try {
       if (!ctx) {
         ctx = new (window.AudioContext || window.webkitAudioContext)(); const top = ctx.createDynamicsCompressor(); top.threshold.value = -14; top.connect(ctx.destination);
-        duck = ctx.createGain(); duck.connect(top); tune = ctx.createGain(); tune.gain.value = on.music ? .6 : 0; tune.connect(duck); fx = ctx.createGain(); fx.connect(top); fx.gain.value = on.fx ? 1 : 0;
-        timer = setInterval(tick, 120);
+        duck = ctx.createGain(); duck.connect(top); tune = ctx.createGain(); tune.gain.value = on.music && !deck ? .6 : 0; tune.connect(duck); fx = ctx.createGain(); fx.connect(top); fx.gain.value = on.fx ? 1 : 0;
+        timer = setInterval(() => { tick(); spin(); }, 120);
       }
       if (ctx.state === 'suspended' && !document.hidden) ctx.resume().then(tick, () => {});
     } catch { ctx = null; }
@@ -102,7 +103,33 @@ const Sound = (() => {
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); });
   function set(what, yes) {
     on[what] = yes; try { localStorage.setItem(PREF, JSON.stringify(on)); } catch {}
-    wake(); if (!ctx) return; const t = ctx.currentTime; (what === 'music' ? tune : fx).gain.setTargetAtTime(yes ? what === 'music' ? .6 : 1 : 0, t, .12); if (what === 'fx' && !yes) hush();
+    wake(); if (!ctx) return; if (what === 'music' && !yes) lift(); const t = ctx.currentTime; (what === 'music' ? tune : fx).gain.setTargetAtTime(yes ? what === 'music' ? deck ? 0 : .6 : 1 : 0, t, .12); if (what === 'fx' && !yes) hush();
+  }
+
+  /* ---------- the record player: the other music stops while a record is on (records.js) ---------- */
+  let deck = null; // the record that is on
+  function record(id, ended) { // plays one from the start. Pressing it is asking for music, so it plays even if the game's own music is off
+    const r = RECORDS.all[id]; if (!r) return false; wake(); if (!ctx) return false; lift(true); const bus = ctx.createGain(), t = ctx.currentTime + .7; bus.gain.value = RECORDS.LEVEL[id] * .85; bus.connect(duck); tune.gain.setTargetAtTime(0, ctx.currentTime, .12);
+    const k = RECORDS.kit(ctx, bus); for (let i = 0; i < 9; i++) k.hiss(ctx.currentTime + .1 + i * .06, .02, .05 + .05 * Math.random(), 'bandpass', 1500 + 2500 * Math.random(), 2); k.kick(ctx.currentTime + .08, .15, 60, .08); // the needle goes down
+    deck = { id, bus, step: r.make(k), n: 0, of: RECORDS.steps(r), each: 60 / r.bpm / r.per, t0: t, ended }; spin(); return true;
+  }
+  function spin() {
+    if (!deck || !ctx || ctx.state !== 'running') return; const d = deck, now = ctx.currentTime; while (d.n < d.of && d.t0 + d.n * d.each < now + .5) { const t = d.t0 + d.n * d.each; if (t > now - .05) d.step(d.n, Math.max(t, now + .005)); d.n++; } if (d.n >= d.of && now > d.t0 + 61.5) { lift(); d.ended?.(d.id); }
+  }
+  function lift(quick) { // takes the needle off
+    if (!deck) return; const { bus } = deck; deck = null; bus.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => bus.disconnect(), 600); if (!quick) tune.gain.setTargetAtTime(on.music ? .6 : 0, ctx.currentTime + .3, .5);
+  }
+  /* ---------- noises for the days out, made live as well ---------- */
+  function noise(what) {
+    if (!ctx || !on.fx || ctx.state !== 'running') return; const t = ctx.currentTime + .03, len = ctx.sampleRate, b = noise.b ||= (() => { const n = ctx.createBuffer(1, len, len), d = n.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; return n; })();
+    const air = (at, secs, v, f, q = .8, up = .02, type = 'bandpass', to) => { const s = ctx.createBufferSource(), l = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = b; s.loop = true; l.type = type; l.Q.value = q; l.frequency.setValueAtTime(f, at); if (to) l.frequency.exponentialRampToValueAtTime(to, at + secs); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + up); g.gain.setValueAtTime(v, at + Math.max(up, secs * .4)); g.gain.exponentialRampToValueAtTime(.0005, at + secs); s.connect(l); l.connect(g); g.connect(fx); s.start(at, Math.random()); s.stop(at + secs + .05); };
+    const horn = (at, secs, f, v, type = 'triangle', wob = 0) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f * .94, at); o.frequency.linearRampToValueAtTime(f, at + .09); o.frequency.setValueAtTime(f, at + secs * .8); o.frequency.linearRampToValueAtTime(f * .93, at + secs + .1); if (wob) { const w = ctx.createOscillator(), h = ctx.createGain(); w.frequency.value = 6; h.gain.value = wob; w.connect(h); h.connect(o.detune); w.start(at); w.stop(at + secs + .2); } g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(v, at + .06); g.gain.setValueAtTime(v, at + secs * .85); g.gain.linearRampToValueAtTime(0, at + secs + .12); o.connect(g); g.connect(fx); o.start(at); o.stop(at + secs + .2); };
+    ({ train() { for (const [at, l] of [[0, .45], [.7, 1.3]]) { for (const f of [523, 659, 784, 932]) horn(t + at, l, f, .035); air(t + at, l + .25, .05, 2400, .7, .05); } for (let i = 0; i < 22; i++) air(t + 2.3 + i * .42 - i * i * .004, .22, .07 * Math.min(1, (24 - i) / 10) * (i % 4 ? .7 : 1), 520, .7); },
+      glug() { air(t, 1.5, .05, 900, 1.5, .2); for (let i = 0; i < 9; i++) pluck(230 + i * 34, t + i * .15, .14, .10, 'sine', 330 + i * 44); [659, 831].forEach((f, i) => pluck(f * 2, t + 1.7 + i * .02, .06, .5, 'sine')); },
+      cheer() { air(t, 2.6, .16, 1000, .5, .35); air(t, 2.4, .08, 2300, .6, .3); for (let i = 0; i < 10; i++) horn(t + Math.random() * 1.1, .3 + Math.random() * .5, 320 + Math.random() * 420, .012, 'sawtooth', 40); }, groan() { air(t, 1.4, .09, 520, .8, .2, 'bandpass', 260); for (let i = 0; i < 7; i++) horn(t + Math.random() * .2, .8, 150 + Math.random() * 90, .014, 'sawtooth', 20); },
+      beep() { for (let i = 0; i < 5; i++) pluck(1180, t + i * .9, .045, .38, 'square'); }, burner() { air(t, 1.1, .08, 480, .5, .08); }, bounce() { pluck(150, t, .16, .16, 'sine', 70); },
+      ufo() { const o = ctx.createOscillator(), w = ctx.createOscillator(), h = ctx.createGain(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(980, t); o.frequency.exponentialRampToValueAtTime(420, t + 1.6); o.frequency.exponentialRampToValueAtTime(620, t + 3.2); w.frequency.value = 7; h.gain.value = 45; w.connect(h); h.connect(o.frequency); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + .5); g.gain.linearRampToValueAtTime(0, t + 3.6); o.connect(g); g.connect(fx); for (const x of [o, w]) { x.start(t); x.stop(t + 3.7); } },
+      growl() { const o = ctx.createOscillator(), a = ctx.createOscillator(), h = ctx.createGain(), g = ctx.createGain(), l = ctx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(92, t); o.frequency.linearRampToValueAtTime(58, t + 1); a.frequency.value = 27; h.gain.value = .09; a.connect(h); h.connect(g.gain); l.type = 'lowpass'; l.frequency.value = 520; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .15); g.gain.linearRampToValueAtTime(0, t + 1.1); o.connect(l); l.connect(g); g.connect(fx); for (const x of [o, a]) { x.start(t); x.stop(t + 1.1); } } })[what]?.();
   }
 
   /* ---------- seeds ---------- */
@@ -143,5 +170,5 @@ const Sound = (() => {
     const BEATS = [1, .2, .55, .2, .9, .35, .7, .1]; for (let i = 0, u = t + .3; u < end - .4; i++, u += .19) { const k = BEATS[i % 8] * (i % 32 > 27 ? .3 : 1); for (const m of mouth) m.f.setTargetAtTime(m.a + (m.b - m.a) * k, u, .035); buzz.gain.setTargetAtTime(.55 + .45 * k, u, .03); if (i % 32 === 28) { s.frequency.setTargetAtTime(138.6, u, .03); s.frequency.setTargetAtTime(69.3, u + .42, .04); } } // now and then a hoot, an octave up
     for (const o of [s, sub, wob, air]) { o.start(t); o.stop(end + .05); } call = { s, g }; duck.gain.setTargetAtTime(.18, t, .15); s.onended = () => { if (call?.s === s) { call = null; duck.gain.setTargetAtTime(1, ctx.currentTime, .6); } };
   }
-  return { on, set, wake, seeds, tock, prize, bird, didge, hush, has, bytes, mood, makeBand, makeDark, STEP, DARK, get playing() { return mode; }, get state() { return ctx?.state; }, get calling() { return !!call; } };
+  return { on, set, wake, record, lift, noise, get deck() { return deck && { id: deck.id, at: Math.max(0, ctx.currentTime - deck.t0) }; }, seeds, tock, prize, bird, didge, hush, has, bytes, mood, makeBand, makeDark, STEP, DARK, get playing() { return mode; }, get state() { return ctx?.state; }, get calling() { return !!call; } };
 })();
