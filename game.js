@@ -858,10 +858,11 @@ async function catchUp() { // a duel this page was closed on
 
 /* ---------- the store: things that stand in the landscape ----------
    S.shop = { roof: text, m: true, f: true, who: 'm' or 'f' (the one sitting outside), feeder: true, guest: id of the bird chosen to stay at the feeder,
-   car: true (the Porsche), alfa, lexus, jimny, getz, m3: true, parked: which car is out, sheikh: true, and cliff, pond, trees, hills, house: true for each upgrade }.
+   car: true (the Porsche), alfa, lexus, jimny, getz, m3, qashqai: true, parked: which car is out, sheikh: true, and cliff, pond, trees, hills, house: true for each upgrade }.
    Their pictures come from art3d/decor.py. BOX is where each one goes in the 1920 x 1080 landscape: left, top, width, height. */
-const COST = { cliff: 1000, pond: 1000, trees: 1000, hills: 1000, house: 1000, roof: 1000, m: 2000, f: 2000, sheikh: 6000, feeder: 3000, car: 5000, m3: 1200, alfa: 800, lexus: 800, jimny: 800, getz: 50 }, ROOFMAX = 15;
-const CARS = ['alfa', 'lexus', 'jimny', 'getz', 'm3'], GARAGE = ['car', ...CARS], parked = s => s[s.parked] ? s.parked : GARAGE.find(k => s[k]) || ''; // the pictures of CARS are side by side in one file
+const COST = { cliff: 1000, pond: 1000, trees: 1000, hills: 1000, house: 1000, roof: 1000, m: 2000, f: 2000, sheikh: 6000, feeder: 3000, car: 5000, m3: 1200, alfa: 800, lexus: 800, jimny: 800, qashqai: 800, getz: 50 }, ROOFMAX = 15;
+const FEW = 5, CHEAP = { qashqai: 10 }, price = k => CHEAP[k] && owned().length < FEW ? CHEAP[k] : COST[k]; // a first car for new players: the price while fewer than FEW birds are in the landscape
+const CARS = ['alfa', 'lexus', 'jimny', 'getz', 'm3', 'qashqai'], GARAGE = ['car', ...CARS], parked = s => s[s.parked] ? s.parked : GARAGE.find(k => s[k]) || ''; // the pictures of CARS are side by side in one file
 const BOX = { car: [530, 560, 215, 120], cars: [530, 555, 245, 135], feeder: [800, 620, 90, 140], m: [705, 635, 95, 125], f: [705, 635, 95, 125] }, SEAT = [752, 742], TRAY = [842, 690], FRONT = 744; // birds lower than FRONT stand nearer to us than the chair and feeder
 const POSES = ['rest', 'half', 'bl', 'l', 'hl', 'c', 'hr', 'r', 'br'], TURNED = { bl: -118, l: -72, hl: -38, c: 0, hr: 38, r: 72, br: 118 };
 const props = {}, file = k => CARS.includes(k) ? 'cars' : k, prop = n => { const k = file(n); return props[k] ||= load(`scenes/shop-${k}.webp`).then(i => { props[k].im = i; dirty = true; return i; }, e => { delete props[k]; throw e; }); };
@@ -1020,6 +1021,7 @@ const wares = [
   { k: 'alfa', name: 'Alfa Romeo jeep', text: 'Dark red, with the famous shield on the front.' },
   { k: 'lexus', name: 'Lexus NX350', text: 'White, sharp-edged and very quiet.' },
   { k: 'jimny', name: 'Suzuki jeep', text: 'Small, square and bright yellow. It will go anywhere.' },
+  { k: 'qashqai', name: 'Nissan Qashqai', get text() { return `Burgundy red, with room for a flask and a wet dog. ${price('qashqai') < COST.qashqai ? `Only ${CHEAP.qashqai} seeds until you have ${FEW} birds in your landscape, then ${COST.qashqai}.` : `New players with fewer than ${FEW} birds get it for ${CHEAP.qashqai} seeds.`}`; } },
   { k: 'getz', name: 'Hyundai Getz', text: 'It has seen better days, but it starts most mornings.' },
   'For the cottage',
   { k: 'roof', name: 'Lights on the roof', text: 'Up to 15 letters and spaces, strung in small warm lights. New words replace the old.' },
@@ -1035,17 +1037,17 @@ function store() {
   const s = shopOf(S); $('purse').textContent = `You have ${seedsText(S.seeds)}`;
   $('wares').replaceChildren(...wares.map(w => {
     if (typeof w === 'string') { const h = document.createElement('h2'); h.className = 'aisle'; h.textContent = w; return h; } const { k, name, text } = w;
-    const c = document.createElement('article'), has = k !== 'roof' && s[k], person = k.length === 1, car = GARAGE.includes(k), swap = person || car, out = has && (person ? sitter(s) === k : car && parked(s) === k), b = document.createElement('button'), can = S.seeds >= COST[k]; c.className = 'card'; c.dataset.k = k;
+    const c = document.createElement('article'), has = k !== 'roof' && s[k], person = k.length === 1, car = GARAGE.includes(k), swap = person || car, out = has && (person ? sitter(s) === k : car && parked(s) === k), b = document.createElement('button'), can = S.seeds >= price(k); c.className = 'card'; c.dataset.k = k;
     c.innerHTML = `<canvas width="480" height="300" aria-hidden="true"></canvas><div><h2>${name}</h2><p>${text}</p>${k === 'roof' ? `<label for="roofIn">Your words</label><input id="roofIn" maxlength="${ROOFMAX}" autocomplete="off" enterkeyhint="done"><small id="roofMsg" role="status"></small>` : ''}</div>`;
-    b.className = 'go'; b.textContent = out && car ? 'Parked by the cottage' : out || has && !swap ? 'In your landscape' : has ? car ? 'Park this one, free' : 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(COST[k])}` : `Costs ${seedsText(COST[k])}`; b.disabled = has ? out || !swap : !can; b.onclick = () => purchase(k); c.lastChild.append(b);
+    b.className = 'go'; b.textContent = out && car ? 'Parked by the cottage' : out || has && !swap ? 'In your landscape' : has ? car ? 'Park this one, free' : 'Swap to this one, free' : can ? `${k === 'roof' ? 'Write it' : 'Buy'} for ${seedsText(price(k))}` : `Costs ${seedsText(price(k))}`; b.disabled = has ? out || !swap : !can; b.onclick = () => purchase(k); c.lastChild.append(b);
     const cv = c.firstChild; if (k === 'roof') { const i = c.querySelector('input'), show = () => shot(cv, k, roofText(i.value)); i.value = s.roof || ''; i.oninput = () => { c.querySelector('#roofMsg').textContent = ''; show(); }; i.onkeydown = e => { if (e.key === 'Enter' && !b.disabled) b.click(); }; show(); } else shot(cv, k);
     return c;
   }));
 }
 function purchase(k) {
-  const s = shopOf(S), person = k.length === 1, car = GARAGE.includes(k), has = k !== 'roof' && s[k]; if (busy || S.over || has && !person && !car || !has && S.seeds < COST[k]) return; let roof = s.roof;
+  const s = shopOf(S), person = k.length === 1, car = GARAGE.includes(k), has = k !== 'roof' && s[k]; if (busy || S.over || has && !person && !car || !has && S.seeds < price(k)) return; let roof = s.roof; const cost = price(k);
   if (k === 'roof') { roof = roofText($('roofIn').value); const m = !roof ? 'Type some words first.' : rude(roof) ? 'Please choose different words.' : roof === s.roof ? 'That’s already on your roof.' : ''; if (m) { $('roofMsg').textContent = m; $('roofIn').focus(); return; } }
-  S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }), ...(car && { parked: k }) }; if (k === 'sheikh') sheikh = null; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-COST[k], $('chip'));
+  S.shop = { ...s, ...(k === 'roof' ? { roof } : { [k]: true }), ...(person && { who: k }), ...(car && { parked: k }) }; if (k === 'sheikh') sheikh = null; watching = null; nextWatch = 0; if (k === 'feeder') nextDiner = 0; sheet('', false); has ? save() : change(-cost, $('chip'));
   const box = PLOT[k] || BOX[file(k)], at = box ? box[0] + box[2] / 2 : k === 'sheikh' ? WALK.steps[WALK.stops.lawn][0] : 950; if (fit.pans) $('world').scrollTo({ left: at / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' });
   const named = wares.find(w => w.k === k).name;
   say({ cliff: '<b>The cliffs have a waterfall.</b> Look for the rainbow in fine weather.', pond: '<b>The fountain is running.</b>', trees: '<b>The redwoods have grown.</b>', hills: '<b>There’s a castle on the hill.</b> Its windows light up at night.', house: '<b>The wisteria is in flower.</b>', sheikh: `<b>He’s on his way.</b> ${owned().some(eagle) ? 'Watch for your eagle flying to his glove.' : 'When an eagle lives in your landscape, it will fly to his glove.'}`, roof: '<b>Your words are up in lights.</b> Anyone who visits your landscape will see them.', m: '<b>He’s taken his seat.</b> He’ll pick up his binoculars when a bird catches his eye.', f: '<b>She’s taken her seat.</b> She’ll pick up her binoculars when a bird catches her eye.', feeder: `<b>The feeder is up.</b> ${owned().length ? 'Watch for a bird flying over to eat, or press the feeder to choose one to stay.' : 'Birds will visit once some live in your landscape.'}` }[k] || `<b>The ${named} is parked beside the cottage.</b>`);
@@ -1058,7 +1060,7 @@ $('openStore').onclick = () => { store(); sheet('store'); };
    The third part has a letter for each thing on show (LETTERS) and a number for each radioactive badge.
    The first two are bits in the order of ORDER, four birds to a character, so new birds may only ever be added at its end. */
 const bits = f => { let o = ''; for (let i = 0; i < ORDER.length; i += 4) o += [0, 1, 2, 3].reduce((n, j) => n + (ORDER[i + j] && f(ORDER[i + j]) ? 1 << j : 0), 0).toString(16); return o; };
-const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's' };
+const LETTERS = { car: 'c', alfa: 'a', lexus: 'x', jimny: 'j', getz: 'g', m3: 'b', qashqai: 'q', cliff: 'w', pond: 'p', trees: 't', hills: 'h', house: 'o', sheikh: 's' };
 const landOf = s => { const p = shopOf(s); return `${bits(i => s.b[i]?.own)}.${bits(i => s.b[i]?.own && s.b[i].alive)}.${sitter(p)}${p.feeder ? 'd' : ''}${LETTERS[parked(p)] || ''}${[...UPS, 'sheikh'].map(k => p[k] ? LETTERS[k] : '').join('')}${[1, 2, 3, 4, 5].filter(n => s.sets?.[n]).join('')}${guestOf(s) && '.' + guestOf(s)}${yearText(s.years)}`; };
 const yearText = y => { const t = [1, 2, 3, 4, 5].map(n => Math.min(inTier(n).length, Math.max(0, y?.[n] | 0))).join('-').replace(/(-0)+$/, ''); return t === '0' ? '' : '.' + t; }; // the best big year in each tier, such as ".27-0-12"
 function unland(t, roof) { // null if there is nothing to visit
