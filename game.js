@@ -1430,7 +1430,19 @@ $('againForm').onsubmit = async e => {
   $('againGo').disabled = true; let used = null; try { used = await taken(name, S.key); } catch {} $('againGo').disabled = false; if (used === null) return refuse('Names can’t be checked right now. Try again in a moment.'); if (used) return refuse(TAKEN);
   S.name = name; save(); sheet('', false); hud(); say(`<b>You’re ${name.replace(/[&<]/g, c => c === '&' ? '&amp;' : '&lt;')} now.</b> You’re back on the leaderboard.`);
 };
-$('play').onclick = play; $('toLoad').onclick = () => { $('keyMsg').textContent = ''; box('loadKey'); $('keyIn').focus({ preventScroll: true }); }; $('unload').onclick = title;
+/* ---------- how to play: four short cards, once after a new game is made and from the menu after that ---------- */
+const TIPS = [
+  ['Learn the birds', 'Look through the binoculars and name the bird. Right answers win seeds, wrong ones cost a few. Birds keep coming back until you know them.', p => { p.innerHTML = '<img src="scenes/cut1.webp" alt="">'; }],
+  ['Fill your landscape', 'After a right answer, spend seeds to move that bird in. Next time you see it, write its name to bring it to life.', p => { const c = document.createElement('canvas'); c.width = 495; c.height = 420; p.append(c); need('robin').then(() => { const x = c.getContext('2d'); x.scale(495 / 312, 420 / 264); portrait(x, 'robin'); }).catch(() => {}); }],
+  ['Open better binoculars', `Each tier has its own birds. The next pair stays locked until ${NEED} birds from the tier below are in your landscape.`, p => { p.innerHTML = `<i><img src="scenes/cut1.webp" alt=""><em>${NEED} birds</em></i><svg width="34" height="24" viewBox="0 0 34 24"><path d="M2 12h27M20 3l10 9-10 9" fill="none" stroke="#2c5145" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><i><img src="scenes/cut2.webp" alt=""></i><i class="shut"><img src="scenes/cut3.webp" alt=""></i>`; }],
+  ['Take on a big year', 'Collect a whole tier and bring every bird to life to unlock its big year, so far in tiers 1 and 2. Name every bird in it, and mistakes and looks with better binoculars cost less, for good.', p => { p.innerHTML = '<span class="yr">A big year</span>'; }]];
+let tipAt = 0; function tip(n) {
+  tipAt = n; const [h, t, draw] = TIPS[n], end = n === TIPS.length - 1; $('tipNo').textContent = `How to play, ${n + 1} of ${TIPS.length}`; $('tipHead').textContent = h; $('tipText').textContent = t; $('tipPic').replaceChildren(); draw($('tipPic'));
+  $('tipDots').replaceChildren(...TIPS.map((_, i) => { const d = document.createElement('i'); if (i <= n) d.className = 'on'; return d; })); $('tipNext').textContent = end ? 'Start playing' : 'Next'; $('tipSkip').hidden = end;
+}
+const guide = () => { tip(0); sheet('tips'); $('tipNext').focus({ preventScroll: true }); };
+$('tipNext').onclick = () => tipAt < TIPS.length - 1 ? tip(tipAt + 1) : sheet('', false); $('openTips').onclick = guide;
+$('play').onclick = () => { play(); if (!S.over && !Object.keys(S.b).length) guide(); }; $('toLoad').onclick = () => { $('keyMsg').textContent = ''; box('loadKey'); $('keyIn').focus({ preventScroll: true }); }; $('unload').onclick = title;
 $('loadForm').onsubmit = async e => {
   e.preventDefault(); const k = $('keyIn').value; if (bare(k).length < 11) { $('keyMsg').textContent = 'That key is too short. It looks like WREN-4K7P-9QXM.'; return; } if ($('loadGo').disabled) return;
   $('loadGo').disabled = true; $('keyMsg').textContent = 'Looking for your game…'; const r = await openGame(k); $('loadGo').disabled = false;
