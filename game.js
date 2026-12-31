@@ -140,13 +140,15 @@ const load = src => new Promise((res, rej) => { const i = new Image(); i.onload 
 const wanted = {};
 const need = id => wanted[id] ||= paintings(id).catch(e => { delete wanted[id]; throw e; });
 // Each file holds several pictures end to end; PACKED has their sizes.
-async function unpack(file, sizes, type, at = 0) {
-  const r = await fetch(file); if (!r.ok) throw 0; const b = await r.blob();
+// whole: the file holds nothing else, so another size means the browser kept an old copy, and a fresh one is fetched.
+async function unpack(file, sizes, type, at = 0, whole) {
+  const get = async o => { const r = await fetch(file, o); if (!r.ok) throw 0; return r.blob(); };
+  let b = await get(); if (whole && b.size !== sizes.reduce((n, x) => n + x, 0)) b = await get({ cache: 'reload' });
   return sizes.map((n, i) => URL.createObjectURL(b.slice(at, at += n, type(i))));
 }
 const albums = {}, album = id => albums[id] ||= unpack(`photos/${PACKED[id][2]?.[0] || id}.webp`, PACKED[id][1], () => 'image/webp', PACKED[id][2]?.[1]).catch(e => { delete albums[id]; throw e; });
 async function paintings(id) {
-  const url = await unpack(`birds/${id}.webp`, PACKED[id][0], i => i < 6 ? 'image/webp' : 'image/jpeg'), a = { bg: url[6] };
+  const url = await unpack(`birds/${id}.webp`, PACKED[id][0], i => i < 6 ? 'image/webp' : 'image/jpeg', 0, true), a = { bg: url[6] };
   const im = await Promise.all(PARTS.map((p, i) => load(url[i])));
   PARTS.forEach((p, i) => a[p] = im[i]);
   const c = a.far = document.createElement('canvas'), x = c.getContext('2d');
