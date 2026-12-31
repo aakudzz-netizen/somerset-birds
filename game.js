@@ -135,7 +135,18 @@ const online = (async () => {
 
 /* ---------- birds as jointed paintings ---------- */
 const PARTS = ['tail', 'legs', 'body', 'head', 'wing', 'open'], art = {};
-const load = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+const load = async src => { const u = /^scenes\//.test(src) ? await entire(src) : src; return new Promise((res, rej) => { const i = new Image(); i.onload = () => { if (u !== src) URL.revokeObjectURL(u); res(i); }; i.onerror = rej; i.src = u; }); };
+// A picture whose download stopped halfway still counts as loaded in a browser, with its lower part missing. So big pictures are fetched, checked to the last byte, and fetched again if some of it is missing.
+async function entire(src) {
+  for (let n = 0; ; n++) {
+    try {
+      const r = await fetch(src, n ? { cache: 'reload' } : {}); if (!r.ok) throw 0; const b = await r.blob(), a = new DataView(await b.slice(0, 12).arrayBuffer()), z = new DataView(await b.slice(-2).arrayBuffer());
+      if (a.getUint32(0) === 0x52494646 ? b.size >= a.getUint32(4, true) + 8 : a.getUint16(0) !== 0xffd8 || z.getUint16(0) === 0xffd9) return URL.createObjectURL(b); // a webp says how long it is, and a jpg has an end mark
+    } catch {}
+    if (n === 3) throw new Error('not whole: ' + src); await new Promise(r => setTimeout(r, 500 * 2 ** n));
+  }
+}
+const views = {}, scene = src => views[src] ||= entire(src).catch(e => { delete views[src]; throw e; }); // the landscapes, kept
 // Paintings load when they're needed: birds in the landscape at the start, others when they come up.
 const wanted = {};
 const need = id => wanted[id] ||= paintings(id).catch(e => { delete wanted[id]; throw e; });
@@ -303,8 +314,9 @@ function welcome() {
   say(S.mood ? GLOOM[S.mood] : waiting() ? `<b>Your bet of ${seedsText(waiting().n)} is waiting.</b> Press ${WHO[waiting().who] || 'the birdwatcher'} to answer it.` : !n ? 'Something is moving in the hedge. What will you look through?' : alive().length === N ? `<b>You’ve brought all ${N} birds to life.</b> Keep looking so you don’t forget them.` : n === N ? `<b>All ${N} birds have moved in.</b> Write a bird’s name to bring it to life.` : 'What will you look through?');
 }
 
-/* ---------- a big year: see year.js. S.years[tier] is the most birds named in one, and it survives a restart ---------- */
-const year = BigYear({ $, BIRDS, PHOTOS, Sound, still, cap, shuffle, pick, paint, pose, act, REST, art, need, album, unpack, inTier, all: ORDER, letters: s => letters(s), far: (a, b) => far(a, b), above: (tier, n) => above(tier, n), best: k => S.years?.[k] || 0, record: (k, n) => { S.years = { ...S.years, [k]: n }; save(); }, home: () => home() });
+/* ---------- a big year: see year.js. S.years[tier] is the most birds named in one, and it survives a restart. S.flew[tier] is the birds that got away last time, for a practice year ---------- */
+const PRACTICE = 500;
+const year = BigYear({ $, BIRDS, PHOTOS, Sound, still, cap, shuffle, pick, paint, pose, act, REST, art, need, album, unpack, inTier, all: ORDER, letters: s => letters(s), far: (a, b) => far(a, b), above: (tier, n) => above(tier, n), best: k => S.years?.[k] || 0, record: (k, n) => { S.years = { ...S.years, [k]: n }; save(); }, PRACTICE, seeds: () => S.seeds, flew: k => (Array.isArray(S.flew?.[k]) ? S.flew[k] : []).filter(i => BIRDS[i]?.tier === k), keep: (k, L) => { S.flew = { ...S.flew, [k]: [...L] }; save(); }, pay: () => { if (S.seeds < PRACTICE) return false; change(-PRACTICE, $('chip')); return true; }, face: (cell, id) => latest(cell, id), home: () => home() });
 const ripe = k => unlocked(k) && inTier(k).length > 0 && inTier(k).every(i => B(i).own && B(i).alive);
 function bigYear(k) { if (busy || S.over || visit || !ripe(k)) return; Sound.hush(); year.start(k); }
 
@@ -445,7 +457,7 @@ $('check').onclick = () => {
 function far(a, b) { let p = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); p = q; } return p[b.length]; }
 // Each right written answer for a bird pays 2 seeds less than its last one, down to the multiple choice prize.
 const FADE = 2, wrote = id => B(id).wrote ?? (B(id).alive ? Math.max(1, B(id).right - 1) : 0); // older saves: worked out from right answers
-// Right answers in a row without a hint: once there are STREAK of them, the next pays 1.1 times as much, then 1.2, up to 3.
+// Right answers in a row without a hint: once there are STREAK of them, the next pays 1.1 times as much, then 1.2, up to MOST.
 // A wrong answer, a skip or a hint starts the count again.
 const STREAK = 2, MOST = 3, times = () => { const n = S.streak || 0; return n < STREAK ? 1 : Math.min(MOST, (10 + n - STREAK + 1) / 10); };
 const reward = () => Math.round(prize() * times()), prize = () => { const t = tierOf(cur.id), full = cur.kind === 'type' ? Math.max(t.pick, t.type - FADE * wrote(cur.id)) : t.pick, hints = hinted(); return Math.max(Math.ceil(full / 10), Math.round(full * (1 - hints / 3))); };
@@ -611,7 +623,7 @@ const gloomy = () => { if (visit) return 0; const m = S.mood || (days.dark() ? 1
 const MOODS = ['', 'night', 'rain', 'storm', 'drought', 'fire', ...['spring', 'summer', 'autumn', 'winter'].flatMap(s => ['dawn', 'day', 'dusk', 'night'].map(t => `${s}-${t}`))], wc = $('weather').getContext('2d'); let mood = -1, drops = [], bolt = null, nextBolt = 0, wet = false;
 // a picture of the landscape, with its grass carried on below it by a mirrored strip, for behind the boxes
 const scenery = (src, m = 0) => { const e = document.createElement('div'); e.className = 'scenery'; e.innerHTML = `<img alt="" src="${src}"><canvas class="ups" data-m="${m}" width="1920" height="1080"></canvas><p><img alt="" src="${src}"></p><p class="more"><img alt="" src="${src}"></p><p class="air"><img alt="" src="${src}"></p>`; return e; };
-const sky = m => m < 6 ? `scenes/world-${MOODS[m]}.jpg` : lookPic(m, 0);
+const sky = m => m < 6 ? scene(`scenes/world-${MOODS[m]}.jpg`) : lookPic(m, 0);
 const spelt = {}; let allLooks = null; // the pictures cut from scenes/spell.webp: only the ones needed are fetched, where the server can send part of a file
 const lookPic = (m, i) => spelt[m * 2 + i] ||= (async () => {
   const n = SPELL.files[m - 6][i], at = SPELL.files.slice(0, m - 6).flat().reduce((a, b) => a + b, 0) + (i ? SPELL.files[m - 6][0] : 0), all = SPELL.files.flat().reduce((a, b) => a + b, 0), url = b => URL.createObjectURL(b);
@@ -624,7 +636,7 @@ function weather(now) {
   const old = [...$('skies').children], fade = now || still.matches ? 0 : from > 0 && !mood ? 1800 : 2600, drop = () => old.forEach(e => e.remove());
   if (mood) { const i = scenery('', mood), its = mood; Promise.resolve(sky(its)).then(u => i.querySelectorAll('img').forEach(e => { e.src = u; })).catch(() => { i.remove(); if (mood === its) { mood = -1; setTimeout(() => { if (mood === -1) weather(); }, 4000); } }); i.firstChild.onload = async () => { await Promise.race([dress(i.querySelector('.ups')), wait(5000)]); if (mood !== M() || !i.isConnected) return; i.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fade, fill: 'both', easing: 'ease-in-out' }).finished.then(drop, drop); }; i.style.opacity = 0; $('skies').append(i); }
   else old.forEach(e => e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: fade, fill: 'both' }).finished.then(() => e.remove(), () => e.remove()));
-  if (mood < 5 && dim(mood) === mood) setTimeout(() => { new Image().src = sky(mood + 1); if (mood && layers(shopOf(S)).length) plot(MOODS[mood + 1]).catch(() => {}); }, 4000);
+  if (mood < 5 && dim(mood) === mood) setTimeout(() => { scene(`scenes/world-${MOODS[mood + 1]}.jpg`).catch(() => {}); if (mood && layers(shopOf(S)).length) plot(MOODS[mood + 1]).catch(() => {}); }, 4000);
 }
 const puff = (...stops) => { const c = document.createElement('canvas'), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); c.width = c.height = 64; stops.forEach(([p, k]) => g.addColorStop(p, k)); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c; };
 const SPRAY = puff([0, 'rgba(255,255,255,.55)'], [1, 'rgba(255,255,255,0)']), SMOKE = puff([0, 'rgba(24,16,14,.34)'], [1, 'rgba(24,16,14,0)']);
@@ -1103,7 +1115,7 @@ function drawSwirl(c, now, here) {
     paint(c, b.id, x, y, u, b.face, up ? { ...REST, air: true, tilt: Math.max(-16, Math.min(16, (y - r) * 1.6)), flap: .15 + .85 * Math.cos(now / 34 + b.ph) } : REST);
   }
 }
-window.Folk = { get onTray() { return onTray; }, get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF, land: s => landOf(s), unland: (t, r) => unland(t, r) }; // only for art/test.html
+window.Folk = { entire, get onTray() { return onTray; }, get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF, land: s => landOf(s), unland: (t, r) => unland(t, r) }; // only for art/test.html
 window.DaysTest = days.test;
 function folkShot(x, k) { // on the store's card
   if (k === 'canoe') { folk(x, 'canoe', 7, 2, 1725, 668, 1.35); const [u, v] = FOLK.canoe.smoke[7][2]; for (let i = 0; i < 6; i++) { const r = 5 + i * 3.2; x.globalAlpha = .9 - i * .13; x.drawImage(FUME, 1725 + u * 1.35 + i * i * .9 - r, 668 + v * 1.35 - i * 9 - r, r * 2, r * 2); } x.globalAlpha = 1; }
@@ -1204,7 +1216,7 @@ const wares = [
   { k: 'feeder', name: 'Bird feeder', text: 'It stands beside the chair, and your birds fly over to peck at the seed. Press it to choose a bird to stay there, for 200 seeds.' }
 ];
 const SHOT = { roof: [770, 440, 360], m: [670, 625, 165], f: [670, 625, 165], feeder: [764, 615, 165], car: [520, 545, 240], cliff: [1130, 150, 790], pond: [560, 610, 560], trees: [0, 0, 1250], hills: [230, 0, 960], house: [730, 430, 440], sheikh: [1080, 610, 215], canoe: [1575, 560, 300], glider: [660, 40, 480], didge: [195, 730, 230], ...days.FRAME }; // the part of the landscape each card shows: left, top, width
-let backdrop; const ground = () => backdrop ||= load('scenes/world.jpg').catch(e => { backdrop = null; throw e; });
+let backdrop; const ground = () => backdrop ||= scene('scenes/world.jpg').then(load).catch(e => { backdrop = null; throw e; });
 async function shot(c, k, text, hex, frame) { // the item as it would look in this player's own landscape
   const up = UPS.includes(k), own = shopOf(S), [l, t, w] = frame || SHOT[k] || SHOT.car, x = c.getContext('2d'), z = c.width / w, put = () => { x.setTransform(z, 0, 0, z, -l * z, -t * z); x.imageSmoothingQuality = 'high'; };
   try { const [g, draw] = await Promise.all([ground(), lay(x, layers(up ? { ...own, [k]: true } : own), 0, { ...landTint(own), ...(up && hex !== undefined && { [k]: hex }) }), up || k === 'roof' ? 0 : days.FRAME[k] ? days.cardReady(k, own) : prop(k), hex && DYE[k] ? stencil(outfit(k, own)) : 0]); if (c.dataset.hex !== undefined && c.dataset.hex !== hex) return; put(); trial = { k, hex: hex ?? tintOf(k, own) }; if (trial.hex && !up && DYE[k] && !stencils[outfit(k, own)]?.ready) { trial = null; await stencil(outfit(k, own)); trial = { k, hex: tintOf(k, own) }; } x.drawImage(g, 0, 0, 1920, 1080); draw(); if (k === 'roof') writing(x, text, GLOW[0], hex ?? tintOf(k, own)); else if (k === 'sheikh') { const p = WALK.steps[WALK.stops.lawn], H = p[3] / CELL.tall, W = H * CELL.w / CELL.h; x.drawImage(...cel('sheikh', props.sheikh.im, 0, 8 * CELL.h, CELL.w, CELL.h), p[0] - CELL.foot[0] * W, p[1] - CELL.foot[1] * H, W, H); } else if (FOLK[k]) folkShot(x, k); else if (days.FRAME[k]) days.card(x, k, own); else if (!up) stand(x, k, frame || k.length > 1 ? 0 : 5); } catch {} finally { trial = null; }
@@ -1279,7 +1291,7 @@ const coloursOf = p => worn(p).map(k => k && p[k] && tintOf(k, p) ? small6(tintO
 const four = v => Math.round(v / 255 * 15), small4 = hex => { const [r, g, b] = rgb(hex).map(four); return B64[r << 2 | g >> 2] + B64[(g & 3) << 4 | b]; }, big4 = t => { const n = B64.indexOf(t[0]) << 6 | B64.indexOf(t[1]); return [n >> 8, n >> 4 & 15, n & 15].map(v => (v * 17).toString(16).padStart(2, '0')).join(''); }; // two characters for a colour
 /* A scarecrow's outfit, two dots (once the bird in a crop circle) and the boat's name come after the colours, such as "2..Otter Nonsense". A row that would be too long for the rules starts with ^ and has two characters for each colour, and two letters for the bird that stays at the feeder. */
 const extrasOf = p => { const t = `${p.crow ? p.dress | 0 : 0}..${p.boat ? p.boatName || '' : ''}`; return t === '0..' ? '' : t; };
-/* S.pen counts written questions: n answered or skipped, r of them right, letter hint or not. Picking the right one from the nine choices isn't counted at all. From PENS answers on, the share that was right goes at the end of land, such as "~%57" (hex, 0 to 100, or -- for none yet). It survives a restart.
+/* The leaderboard no longer shows this share, but it is still counted. S.pen counts written questions: n answered or skipped, r of them right, letter hint or not. Picking the right one from the nine choices isn't counted at all. From PENS answers on, the share that was right goes at the end of land, such as "~%57" (hex, 0 to 100, or -- for none yet). It survives a restart.
    After it come five characters (B64) for when this many birds was reached (since()), in seconds from the start of 2026. */
 const PENS = 100, penOf = s => s.pen?.n >= PENS ? Math.floor(s.pen.r / s.pen.n * 100 + 1e-9) : null;
 const Y2026 = Date.UTC(2026, 0, 1);
@@ -1456,7 +1468,7 @@ async function above(tier, n) { // the player whose best big year in this tier i
 $('openBoard').onclick = async () => {
   $('ranks').replaceChildren(); $('boardMsg').textContent = 'Loading…'; sheet('board'); const { L, shared, hidden } = await everyone(), pos = L.findIndex(r => r.me), show = L.slice(0, 100), best = r => r === L[0] || r.birds > 0 && r.birds === L[0].birds; /* everyone level at the top gets the gold banner, and the first of them the crown */ if (pos >= 100) show.push(L[pos]);
   $('ranks').replaceChildren(...show.map(r => { const tr = document.createElement('tr'), td = (t, c) => { const e = document.createElement('td'); e.textContent = t; if (c) e.className = c; tr.append(e); return e; }; tr.className = [r.me && 'me', best(r) && 'top'].filter(Boolean).join(' ');
-    { const c = td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); if (best(r)) c.innerHTML = `<i class="gilt" aria-hidden="true"></i>${r === L[0] ? CROWN : ''}<span>${c.textContent}</span>`; } const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = `<div class="slot">${stack(r.tier, r.land?.sets, r.land?.years || {})}</div><div class="id"></div>`; s.textContent = r.name + (r.me ? ' (you)' : ''); w.lastChild.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.lastChild.append(b); } if (net?.web && shared && !r.me && r.land) { const b = document.createElement('button'); b.className = 'see fight'; b.hidden = true; b.dataset.id = r.id; b.textContent = 'Duel'; b.setAttribute('aria-label', `Duel ${r.name} for ${STAKE} seeds`); b.onclick = async () => { b.disabled = true; const m = await challenge(r).catch(() => 'That didn’t work. Try again.'); b.disabled = false; if (m && !duel) r.seeds >= STAKE && S.seeds >= STAKE && common(r.land?.b).length < SHARED ? noDuel(...tooFew(r)) : noDuel(m); }; w.lastChild.append(b); } w.insertAdjacentHTML('beforeend', rings(r.land?.years)); latest(td('', 'l'), r.bird); td(r.birds, 'n').dataset.l = 'Birds'; { const c = td('', 'n'), few = short(r.seeds), b = document.createElement('span'); b.textContent = few; if (few !== r.seeds.toLocaleString('en-GB')) { b.dataset.tip = seedsText(r.seeds); b.tabIndex = 0; } c.dataset.l = 'Seeds'; c.append(b); } { const c = td('', 'n'), b = document.createElement('span'), n = S.pen?.n | 0; b.textContent = r.pen === null ? '–' : (r.pen / 100).toFixed(2); b.dataset.tip = r.pen !== null ? `${r.pen}% of written answers right` : r.me ? `${n} of ${PENS} written answers so far` : `Fewer than ${PENS} written answers so far`; b.setAttribute('aria-label', b.dataset.tip); b.tabIndex = 0; c.dataset.l = 'Written'; c.append(b); } return tr; }));
+    { const c = td(net?.web && shared && L.indexOf(r) >= 100 ? '100+' : L.indexOf(r) + 1, 'n'); if (best(r)) c.innerHTML = `<i class="gilt" aria-hidden="true"></i>${r === L[0] ? CROWN : ''}<span>${c.textContent}</span>`; } const w = document.createElement('div'), s = document.createElement('span'); w.className = 'w'; td('').append(w); w.innerHTML = `<div class="slot">${stack(r.tier, r.land?.sets, r.land?.years || {})}</div><div class="id"></div>`; s.textContent = r.name + (r.me ? ' (you)' : ''); w.lastChild.append(s); if (emblem(r.name)) s.insertAdjacentHTML('afterend', EMBLEM); if (r.land && !r.me) { const b = document.createElement('button'); b.className = 'see'; b.textContent = 'Visit'; b.setAttribute('aria-label', `Visit ${r.name}’s landscape`); b.onclick = () => visitTo(r); w.lastChild.append(b); } if (net?.web && shared && !r.me && r.land) { const b = document.createElement('button'); b.className = 'see fight'; b.hidden = true; b.dataset.id = r.id; b.textContent = 'Duel'; b.setAttribute('aria-label', `Duel ${r.name} for ${STAKE} seeds`); b.onclick = async () => { b.disabled = true; const m = await challenge(r).catch(() => 'That didn’t work. Try again.'); b.disabled = false; if (m && !duel) r.seeds >= STAKE && S.seeds >= STAKE && common(r.land?.b).length < SHARED ? noDuel(...tooFew(r)) : noDuel(m); }; w.lastChild.append(b); } w.insertAdjacentHTML('beforeend', rings(r.land?.years)); latest(td('', 'l'), r.bird); td(r.birds, 'n').dataset.l = 'Birds'; { const c = td('', 'n'), few = short(r.seeds), b = document.createElement('span'); b.textContent = few; if (few !== r.seeds.toLocaleString('en-GB')) { b.dataset.tip = seedsText(r.seeds); b.tabIndex = 0; } c.dataset.l = 'Seeds'; c.append(b); } return tr; }));
   if (net?.web && shared && skew !== null) present();
   $('boardMsg').textContent = hidden ? `Another player is also called ${S.name} and is higher up, so you aren’t shown until you choose a new name. You’ll be asked for one in the landscape.` : !L.length ? 'Nobody has played yet.' : shared ? 'Ranked by birds in the landscape. When two players have as many, whoever got there first is higher.' + (net?.web && willing ? ' Players who are here now have a Duel button.' : '') + (canSave === false ? ' Only you can see your own row, because your progress is saved in this browser.' : '') : 'Ranked by birds in the landscape. When two players have as many, whoever got there first is higher. This shows only the games on this device.';
 };
@@ -1468,7 +1480,7 @@ $('openCredits').onclick = () => {
 
 /* ---------- start ---------- */
 words();
-$('skies').before(scenery('scenes/world.jpg'));
+$('skies').before(scenery('scenes/world.jpg')); (function settle() { scene('scenes/world.jpg').then(u => document.querySelectorAll('#land,#stage>.scenery img').forEach(e => { e.src = u; }), () => setTimeout(settle, 8000)); })();
 addEventListener('resize', () => { const at = ($('world').scrollLeft + innerWidth / 2) / fit.w; size(); $('world').scrollLeft = at * fit.w - innerWidth / 2; dirty = true; });
 size(); hud(); size(); welcome(); weather(true); title(); $('world').scrollLeft = (fit.w - innerWidth) / 2;
 requestAnimationFrame(frame);
