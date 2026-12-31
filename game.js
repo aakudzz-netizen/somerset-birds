@@ -205,7 +205,7 @@ const act = (id, m, delay = 0) => { if (!still.matches) acts[id] = { m, t0: perf
 /* ---------- the landscape ---------- */
 const fc = $('flock').getContext('2d'); let guest = null, nextAct = 0, lastDraw = 0;
 function drawWorld(now) {
-  fc.clearRect(0, 0, 1920, 1080); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own); days.tick(now); const odd = days.pose(), pose_ = !who ? 0 : odd >= 0 ? odd : watcher(now, here); const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
+  fc.clearRect(0, -high, 1920, 1080 + high); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own); days.tick(now); const odd = days.pose(), pose_ = !who ? 0 : odd >= 0 ? odd : watcher(now, here); const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
   const car = parked(s), man = s.sheikh ? stroll(now, here) : null, _ = man && followSheikh(), back = man && man.y < 668; flow(fc, now); days.far(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); if (swirl && now - swirl.t0 > SWIRL.all) swirl = null; // up the hills and in the field he is behind the car
   const flock = (from, to) => { for (const id of ORDER) {
     const w = nest(id), y = days.low(id); if (y <= from || y > to || days.lodger() === id || days.aboard() === id || diner?.id === id || guest === id || leaving?.id === id || hawk === id || swirl?.ids.has(id)) continue; const b = view().b[id] || {}; if (!b.own) continue;
@@ -244,12 +244,14 @@ function frame(now) {
   if (!open) drawWeather(now, Math.min(60, now - lastDraw));
   lastDraw = now;
 }
-let fit = { w: 0, h: 0, l: 0, t: 0 }, trayH = 60; const POND = 930; // the near bank of the pond in the 1920 x 1080 picture
+let fit = { w: 0, h: 0, l: 0, t: 0 }, trayH = 60, headH = 60; const POND = 930, HILL = 62; // the near bank of the pond, and just above the highest bird, in the 1920 x 1080 picture
+let high = 0; // how much sky is added above the picture, in its own pixels: only on screens taller than they are wide
+function taller(n) { if (n === high) return; high = n; for (const i of ['flock', 'weather', 'glow']) { const c = $(i); c.height = 1080 + n; c.style.cssText = n ? `top:${-n / 10.8}%;height:${100 + n / 10.8}%` : ''; c.getContext('2d').setTransform(1, 0, 0, 1, 0, n); } $('stage').style.setProperty('--air', n / 10.8 + '%'); dirty = true; }
 function size() {
-  const W = innerWidth, H = innerHeight, k = Math.max(H / 1080, W / 1920), w = 1920 * k, h = 1080 * k, st = $('stage').style;
-  const pans = w > W + 1; // where the sides are cut off, the landscape scrolls sideways
-  trayH = $('tray').offsetHeight || trayH; const clear = H - trayH - 14 - (W < 720 ? 78 : 56); // where the boxes and message begin
-  fit = { w, h, l: 0, t: Math.max(H - h * 1.17, Math.min((H - h) * .45, clear - POND * k)), pans };
+  const W = innerWidth, H = innerHeight, st = $('stage').style; trayH = $('tray').offsetHeight || trayH; headH = $('hud').offsetHeight || $('visit').offsetHeight || headH;
+  const clear = H - trayH - 14 - (W < 720 ? 78 : 56), most = Math.max(H / 1080, W / 1920); // clear: where the boxes and message begin
+  const k = H > W ? Math.min(most, Math.max(W / 1920, .5, (clear - headH) / (POND - HILL))) : most, w = 1920 * k, h = 1080 * k, pans = w > W + 1; // a tall screen shows everything from the hilltop to the pond between the buttons and the boxes. Where the sides are cut off, the landscape scrolls sideways
+  fit = { w, h, l: 0, t: H > W ? clear - POND * k : Math.max(H - h * 1.17, Math.min((H - h) * .45, clear - POND * k)), pans }; taller(fit.t > 0 ? Math.ceil(fit.t / k) + 6 : 0);
   st.width = w + 'px'; st.height = h + 'px'; st.marginLeft = fit.l + 'px'; st.marginTop = fit.t + 'px';
   $('world').style.overflowX = pans ? 'auto' : 'hidden';
 }
@@ -260,19 +262,19 @@ let shown = S.seeds;
 function counters(n) { $('seeds').textContent = n.toLocaleString('en-GB'); $('seeds2').textContent = $('guessBank').textContent = $('duelBank').textContent = seedsText(n); }
 function hud() {
   counters(shown); const n = owned().length;
-  $('count').textContent = `${n} of ${ORDER.length} birds`;
+  $('count').innerHTML = `${n} of ${ORDER.length}<span class="word"> birds</span>`;
   $('combo').hidden = times() === 1; $('combo').textContent = times() > 1 ? `${S.streak} in a row: ×${times()}` : '';
   $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
   $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = stack(rank(S), S.sets, S.years || {}) + emblem(S.name);
   const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh', (s.canoe || s.glider || s.didge) && 'canoe']) if (k) prop(k).catch(() => {}); for (const k of days.KEPT) if (s[k]) days.ready(k).catch(() => {}); hang(); dressAll();
   const guest = guestOf(view()), hit = id => {
-    const b = document.createElement('button'), w = guest === id ? [...TRAY, SMALL] : nest(id); b.setAttribute('aria-label', cap(BIRDS[id].name));
+    const b = document.createElement('button'), w = guest === id ? [...TRAY, onTray(id)] : nest(id); b.setAttribute('aria-label', cap(BIRDS[id].name));
     b.style.cssText = `left:${w[0] / 19.2}%;top:${w[1] / 10.8}%;width:max(44px,${w[2] * 330 / 19.2}%);aspect-ratio:1.1`;
     b.onclick = () => { Sound.bird(id); say(`<b>${cap(BIRDS[id].name)}.</b> ${visit ? BIRDS[id].fact + ' ' : ''}${BIRDS[id].more}`); if (view().b[id]?.alive && diner?.id !== id && hawk !== id) act(id, pick(['flap', 'feed'])); };
     return b;
   };
-  $('hits').replaceChildren(...days.hits(), ...(visit || !s.didge ? [] : [didgeHit()]), ...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
+  $('hits').replaceChildren(...days.hits(), ...(visit || !s.didge ? [] : [didgeHit()]), ...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest).sort((a, b) => nest(b)[2] - nest(a)[2]).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
   if (s.feeder && !visit) { const b = document.createElement('button'); b.id = 'feederHit'; b.setAttribute('aria-label', 'Bird feeder: choose which bird stays here'); b.title = 'Choose a bird for the feeder'; b.onclick = () => { if (guest) Sound.bird(guest); feederCard(); }; $('hits').append(b); } else if (guest) $('hits').append(hit(guest));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), { look } = costs(k), can = open && S.seeds >= look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
@@ -308,7 +310,7 @@ function bigYear(k) { if (busy || S.over || visit || !ripe(k)) return; Sound.hus
 
 /* ---------- days out, and the things that go with them: see days.js ---------- */
 const days = Days({ $, still, cap, cel, art, REST, BIRDS, Sound, unpack, load, S: () => S, view: () => view(), visiting: () => !!visit, need: id => need(id), paint: (...a) => paint(...a), flight: (...a) => flight(...a), change: (...a) => change(...a), save: () => save(), say: t => say(t), near: () => near(), sheet: (...a) => sheet(...a), seedsText: n => seedsText(n), price: k => price(k), owned: () => owned(), portrait: (...a) => portrait(...a), hud: () => hud(), tintOf: k => trial?.k === k ? trial.hex : tintOf(k), sitter: s => sitter(s), weather: () => weather(), gloom: () => dim(gloomy()), wake: () => { dirty = true; },
-  guest: () => guestOf(view()), showing: () => $('scope').hidden && !document.querySelector('.sheet:not([hidden])'), free: () => $('scope').hidden && $('start').hidden && !busy && !visit && !year.on && !document.querySelector('.sheet:not([hidden])'), idle: i => art[i] && !acts[i] && diner?.id !== i && hawk !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && guestOf(view()) !== i && days.aboard() !== i && !swirl?.ids.has(i), lookAt: x => { if (fit.pans) $('world').scrollTo({ left: x / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' }); }, look: k => { if (fit.pans) $('world').scrollTo({ left: days.middle(k) / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' }); } });
+  high: () => high, guest: () => guestOf(view()), showing: () => $('scope').hidden && !document.querySelector('.sheet:not([hidden])'), free: () => $('scope').hidden && $('start').hidden && !busy && !visit && !year.on && !document.querySelector('.sheet:not([hidden])'), idle: i => art[i] && !acts[i] && diner?.id !== i && hawk !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && guestOf(view()) !== i && days.aboard() !== i && !swirl?.ids.has(i), lookAt: x => { if (fit.pans) $('world').scrollTo({ left: x / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' }); }, look: k => { if (fit.pans) $('world').scrollTo({ left: days.middle(k) / 1920 * fit.w - innerWidth / 2, behavior: still.matches ? 'auto' : 'smooth' }); } });
 const nest = id => days.nest(id);
 
 /* ---------- choosing the next bird ---------- */
@@ -608,7 +610,7 @@ const lookOf = ([s, t]) => s === 1 && t === 1 ? 0 : s === 1 && t === 3 ? 1 : 6 +
 const gloomy = () => { if (visit) return 0; const m = S.mood || (days.dark() ? 1 : 0), w = days.spell(); return m === 1 ? lookOf([w[0], 3]) : m || lookOf(w); };
 const MOODS = ['', 'night', 'rain', 'storm', 'drought', 'fire', ...['spring', 'summer', 'autumn', 'winter'].flatMap(s => ['dawn', 'day', 'dusk', 'night'].map(t => `${s}-${t}`))], wc = $('weather').getContext('2d'); let mood = -1, drops = [], bolt = null, nextBolt = 0, wet = false;
 // a picture of the landscape, with its grass carried on below it by a mirrored strip, for behind the boxes
-const scenery = (src, m = 0) => { const e = document.createElement('div'); e.className = 'scenery'; e.innerHTML = `<img alt="" src="${src}"><canvas class="ups" data-m="${m}" width="1920" height="1080"></canvas><p><img alt="" src="${src}"></p>`; return e; };
+const scenery = (src, m = 0) => { const e = document.createElement('div'); e.className = 'scenery'; e.innerHTML = `<img alt="" src="${src}"><canvas class="ups" data-m="${m}" width="1920" height="1080"></canvas><p><img alt="" src="${src}"></p><p class="more"><img alt="" src="${src}"></p><p class="air"><img alt="" src="${src}"></p>`; return e; };
 const sky = m => m < 6 ? `scenes/world-${MOODS[m]}.jpg` : lookPic(m, 0);
 const spelt = {}; let allLooks = null; // the pictures cut from scenes/spell.webp: only the ones needed are fetched, where the server can send part of a file
 const lookPic = (m, i) => spelt[m * 2 + i] ||= (async () => {
@@ -647,23 +649,23 @@ function flames(now) {
   if (fire) { fire.g.uniform1f(fire.t, now / 1000 % 1000); fire.g.drawArrays(fire.g.TRIANGLES, 0, 3); wc.drawImage(fire.c, 0, 0, 1920, 1080); }
 }
 function drawWeather(now, dt) {
-  if (!mood || mood === 1 || mood > 5 && season(mood) === 1 || still.matches) { if (wet) { wc.clearRect(0, 0, 1920, 1080); wet = false; } return; }
-  wet = true; wc.clearRect(0, 0, 1920, 1080); const R = Math.random, s = dt / 1000;
+  if (!mood || mood === 1 || mood > 5 && season(mood) === 1 || still.matches) { if (wet) { wc.clearRect(0, -high, 1920, 1080 + high); wet = false; } return; }
+  wet = true; wc.clearRect(0, -high, 1920, 1080 + high); const R = Math.random, s = dt / 1000;
   if (mood === 2 || mood === 3) {
     const storm = mood === 3, n = storm ? 620 : 340, lean = storm ? .34 + .1 * Math.sin(now / 1700) : .1;
     while (drops.length < n) drops.push({ x: R() * 2300 - 100, y: R() * 1080, z: .4 + R() * .6 });
     wc.lineCap = 'round';
     for (const near of [0, 1]) { wc.beginPath(); wc.strokeStyle = near ? 'rgba(215,228,240,.42)' : 'rgba(200,215,230,.24)'; wc.lineWidth = near ? 2.1 : 1.2;
-      for (const d of drops) { if ((d.z > .75 ? 1 : 0) !== near) continue; const v = (storm ? 1900 : 1400) * d.z, l = (storm ? 46 : 32) * d.z; d.y += v * s; d.x -= v * lean * s; if (d.y > 1100) { d.y = -40; d.x = R() * 2400 - 60; } wc.moveTo(d.x, d.y); wc.lineTo(d.x + l * lean, d.y - l); }
+      for (const d of drops) { if ((d.z > .75 ? 1 : 0) !== near) continue; const v = (storm ? 1900 : 1400) * d.z, l = (storm ? 46 : 32) * d.z; d.y += v * s; d.x -= v * lean * s; if (d.y > 1100) { d.y = -40 - high; d.x = R() * 2400 - 60; } wc.moveTo(d.x, d.y); wc.lineTo(d.x + l * lean, d.y - l); }
       wc.stroke(); }
     wc.strokeStyle = 'rgba(220,232,242,.4)'; wc.lineWidth = 1.3; // splashes, and rings on the pond
     for (let i = 0; i < (storm ? 34 : 20); i++) { const a = R() * 6.28, q = Math.sqrt(R()), pond = i % 2, x = pond ? 945 + Math.cos(a) * q * 330 : R() * 1920, y = pond ? 850 + Math.sin(a) * q * 48 : 700 + R() * 380, w = 3 + R() * (pond ? 13 : 5); wc.beginPath(); wc.ellipse(x, y, w, w * .3, 0, 0, 6.3); wc.stroke(); }
-    if (storm && now > nextBolt) { const far = R() < .6, x1 = far ? pick([430, 1010, 1240, 1640]) : pick([120, 640, 1430]), y1 = { 430: 120, 1010: 140, 1240: 245, 1640: 250, 120: 210, 640: 420, 1430: 520 }[x1], P = [[x1 + (R() - .5) * 320, -10]]; const m = 13; for (let i = 1; i <= m; i++) P.push([P[0][0] + (x1 - P[0][0]) * i / m + (i < m ? (R() - .5) * 64 : 0), -10 + (y1 + 10) * i / m]);
+    if (storm && now > nextBolt) { const far = R() < .6, x1 = far ? pick([430, 1010, 1240, 1640]) : pick([120, 640, 1430]), y1 = { 430: 120, 1010: 140, 1240: 245, 1640: 250, 120: 210, 640: 420, 1430: 520 }[x1], P = [[x1 + (R() - .5) * 320, -10 - high]]; const m = 13; for (let i = 1; i <= m; i++) P.push([P[0][0] + (x1 - P[0][0]) * i / m + (i < m ? (R() - .5) * 64 : 0), -10 - high + (y1 + 10 + high) * i / m]);
       const F = [2, 4, 6, 8].map(i => { let [x, y] = P[i]; const side = R() < .5 ? -1 : 1, L = [[x, y]]; for (let q = 0; q < 4; q++) L.push([x += side * (14 + R() * 30), y += 14 + R() * 26]); return L; }); bolt = { t: now, P, F }; nextBolt = now + 4500 + R() * 5000; } // well under three flashes a second
-    if (bolt) { const k = (now - bolt.t) / 520; if (k > 1) bolt = null; else { wc.fillStyle = `rgba(205,220,255,${.3 * (1 - k) ** 2})`; wc.fillRect(0, 0, 1920, 1080); wc.lineJoin = 'round'; for (const [w, a] of [[13, .16], [5, .5], [2.2, 1]]) { wc.strokeStyle = `rgba(228,236,255,${a * (1 - k)})`; [bolt.P, ...bolt.F].forEach((L, i) => { wc.lineWidth = i ? w * .45 : w; wc.beginPath(); L.forEach((p, j) => j ? wc.lineTo(...p) : wc.moveTo(...p)); wc.stroke(); }); } } }
+    if (bolt) { const k = (now - bolt.t) / 520; if (k > 1) bolt = null; else { wc.fillStyle = `rgba(205,220,255,${.3 * (1 - k) ** 2})`; wc.fillRect(0, -high, 1920, 1080 + high); wc.lineJoin = 'round'; for (const [w, a] of [[13, .16], [5, .5], [2.2, 1]]) { wc.strokeStyle = `rgba(228,236,255,${a * (1 - k)})`; [bolt.P, ...bolt.F].forEach((L, i) => { wc.lineWidth = i ? w * .45 : w; wc.beginPath(); L.forEach((p, j) => j ? wc.lineTo(...p) : wc.moveTo(...p)); wc.stroke(); }); } } }
   } else if (mood > 5) { // snow, falling leaves or blossom
     const w = season(mood), n = [16, 0, 26, 190][w]; while (drops.length < n) drops.push({ x: R() * 1980 - 30, y: R() * 1080, z: .35 + R() * .65, p: R() * 6.3, c: pick(w ? ['#d8791e', '#b8481c', '#e6b13a'] : ['#f8c4d4', '#fde9ef']) });
-    for (const d of drops) { const g = now / 1000; d.y += (w === 3 ? 62 : 46) * d.z * s; d.x += (w === 3 ? 13 * Math.sin(g * .7 + d.p) + 9 : 26 * Math.sin(g * 1.1 + d.p) + 22) * d.z * s; if (d.y > 1095) { d.y = -15; d.x = R() * 1980 - 30; } if (d.x > 1950) d.x = -25;
+    for (const d of drops) { const g = now / 1000; d.y += (w === 3 ? 62 : 46) * d.z * s; d.x += (w === 3 ? 13 * Math.sin(g * .7 + d.p) + 9 : 26 * Math.sin(g * 1.1 + d.p) + 22) * d.z * s; if (d.y > 1095) { d.y = -15 - high; d.x = R() * 1980 - 30; } if (d.x > 1950) d.x = -25;
       if (w === 3) { wc.fillStyle = `rgba(250,252,255,${.35 + .5 * d.z})`; wc.beginPath(); wc.arc(d.x, d.y, 1.1 + 2.1 * d.z, 0, 6.3); wc.fill(); } else { wc.globalAlpha = .9; wc.fillStyle = d.c; wc.beginPath(); wc.ellipse(d.x, d.y, (w ? 6 : 4) * d.z, (w ? 3 : 2.4) * d.z * (.35 + .65 * Math.abs(Math.sin(g * 2.1 + d.p))), g * .9 + d.p, 0, 6.3); wc.fill(); wc.globalAlpha = 1; } }
   } else if (mood === 4) { // dust on a hot wind
     while (drops.length < 70) drops.push({ x: R() * 1920, y: 380 + R() * 700, z: .3 + R() * .7, p: R() * 6 });
@@ -1101,7 +1103,7 @@ function drawSwirl(c, now, here) {
     paint(c, b.id, x, y, u, b.face, up ? { ...REST, air: true, tilt: Math.max(-16, Math.min(16, (y - r) * 1.6)), flap: .15 + .85 * Math.cos(now / 34 + b.ph) } : REST);
   }
 }
-window.Folk = { get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF, land: s => landOf(s), unland: (t, r) => unland(t, r) }; // only for art/test.html
+window.Folk = { get onTray() { return onTray; }, get canoe() { return canoe; }, get glider() { return glider; }, get swirl() { return swirl; }, get sheet() { return props.folk?.im; }, get art() { return art; }, soar, out, flockAt, says: JEFF, land: s => landOf(s), unland: (t, r) => unland(t, r) }; // only for art/test.html
 window.DaysTest = days.test;
 function folkShot(x, k) { // on the store's card
   if (k === 'canoe') { folk(x, 'canoe', 7, 2, 1725, 668, 1.35); const [u, v] = FOLK.canoe.smoke[7][2]; for (let i = 0; i < 6; i++) { const r = 5 + i * 3.2; x.globalAlpha = .9 - i * .13; x.drawImage(FUME, 1725 + u * 1.35 + i * i * .9 - r, 668 + v * 1.35 - i * 9 - r, r * 2, r * 2); } x.globalAlpha = 1; }
@@ -1127,13 +1129,13 @@ function dine(now, birds) {
   if (diner || still.matches) return; if (!nextDiner) nextDiner = now + 2500 + Math.random() * 5000; const guest = guestOf(view()), free = birds.filter(i => art[i] && !acts[i] && landing?.id !== i && i !== guest && days.aboard() !== i && leaving?.id !== i && hawk !== i && !swirl?.ids.has(i));
   if (now >= nextDiner && free.length) diner = { id: pick(free), t0: now, n: guest ? 0 : 2 + (Math.random() < .4) };
 }
-const SMALL = .115, side = id => TRAY[0] > nest(id)[0] ? 1 : 0; // how big a bird is on the feeder, and which way it faces there
-function flight(c, id, q, away, now, to = TRAY, small = SMALL) { // q: 0 at home, 1 at the feeder or on the glove
+const SMALL = .115, onTray = id => Math.min(SMALL, BIRDS[id].near), side = id => TRAY[0] > nest(id)[0] ? 1 : 0; // how big a bird is on the feeder, and which way it faces there
+function flight(c, id, q, away, now, to = TRAY, small = onTray(id)) { // q: 0 at home, 1 at the feeder or on the glove
   const w = nest(id), dip = BIRDS[id].swim ? (RIG[id].feet[1] - BIRDS[id].swim) * small : 0, facing = to[0] > w[0] ? 1 : 0; q = Math.min(1, Math.max(0, q));
   paint(c, id, w[0] + (to[0] - w[0]) * q, w[1] + (to[1] - dip - w[1]) * q - Math.sin(Math.PI * q) * 70, w[2] + (small - w[2]) * q, away ? facing : 1 - facing, { ...REST, air: true, tilt: 7 * Math.sin(Math.PI * q), flap: .15 + .85 * Math.cos(now / 38) });
 }
 const ease = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
-const perch = (c, id, p) => paint(c, id, TRAY[0], TRAY[1], SMALL, side(id), { ...p, dx: 0, air: true, dry: true });
+const perch = (c, id, p) => paint(c, id, TRAY[0], TRAY[1], onTray(id), side(id), { ...p, dx: 0, air: true, dry: true });
 function drawDiner(c, now) {
   const { id, t0, n } = diner, t = now - t0, eat = EAT * n, w = nest(id);
   if (!n) { const near = Math.max(.35, 1 - 60 / Math.hypot(TRAY[0] - w[0], TRAY[1] - w[1])); return flight(c, id, near * ease(t < HOP ? t / HOP : 2 - t / HOP), t < HOP, now); } // taken: stops short and turns round
