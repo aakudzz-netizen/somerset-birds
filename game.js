@@ -416,11 +416,22 @@ const FX = {
   5: '<g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="4"><path d="M190 130h-60v60M1110 130h60v60M190 760h-60v-60M1110 760h60v-60"/></g><circle cx="170" cy="175" r="11" fill="#ff3b30"/><text x="192" y="185" fill="#fff" font-size="28" font-weight="800" font-family="Gabarito,sans-serif">REC</text><text x="960" y="735" fill="#fff" font-size="28" font-weight="600" font-family="Gabarito,sans-serif">1,200 mm</text>'
 };
 function lens(id) { $('bg').src = art[id].bg; $('bg').dataset.bird = id; $('tierFx').innerHTML = FX[S.use]; $('two').hidden = S.use > 3; $('one').hidden = S.use < 4; setPhoto(-1); drawBird(performance.now()); }
+/* Help with a rare bird is paid for in two steps, one after the other, for that bird only: dashes for its letters in place of the empty box, then its real photos. S.clue = { id, n: steps paid }, kept until the bird is answered, so leaving or reloading doesn't lose them. */
+const CLUES = [5000, 10000], clues = () => S.clue?.id === cur?.id ? S.clue.n : 0, barred = () => cur?.mode === 'rare' && !cur.lock && clues() < 2;
+function unlock() { // the first press asks, the second pays
+  const n = clues(), cost = CLUES[n];
+  if (S.seeds < cost) { $('msg').textContent = `${n ? 'Real photos' : 'Dashes'} cost ${seedsText(cost)}. You have ${S.seeds.toLocaleString('en-GB')}.`; return; }
+  if (!cur.sure) { cur.sure = true; setPhoto(-1); $('msg').textContent = n ? 'The photos are for this bird only.' : 'You’ll see a dash for each letter of its name.'; return; }
+  cur.sure = false; S.clue = { id: cur.id, n: n + 1 }; $('msg').textContent = ''; change(-cost, $('real')); save(); if (n) setPhoto(0); else { dashes(); setPhoto(-1); }
+}
+function dashes() { cur.kind = 'type'; cur.text = $('guess').value = ''; $('blank').hidden = true; $('type').hidden = false; slots(); if (matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true }); }
 function setPhoto(i) {
+  if (barred()) i = -1;
   const L = PHOTOS[cur.id] || []; photoAt = i; const p = L[i];
   $('photo').hidden = !p; $('credit').hidden = !p; $('bird').hidden = !!p; $('bg').hidden = !!p;
   if (p) { const id = cur.id, now = () => cur?.id === id && photoAt === i; $('photo').removeAttribute('src'); album(id).then(u => { if (now()) $('photo').src = u[i]; }, () => { if (now()) { setPhoto(-1); $('real').textContent = 'Photo didn’t load. Try again'; } }); $('photo').style.objectPosition = p.pos || ''; const c = $('credit'); c.textContent = `Photo: ${p.by}, `; const a = document.createElement('a'); a.href = p.page; a.textContent = p.lic; c.append(a); }
   for (const b of [$('real'), $('real2')]) { b.hidden = !L.length || cur.mode === 'quiz'; b.innerHTML = (i < 0 ? 'Show real photo' : i < L.length - 1 ? 'Next photo' : 'Back to the painting') + ' <span class="key" aria-hidden="true">→</span>'; }
+  if (barred()) { const n = clues(), cost = seedsText(CLUES[n]); $('real').hidden = n && !L.length; $('real').textContent = cur.sure ? `Pay ${cost}?` : `${n ? 'Unlock real photos' : 'Show dashes'}, ${cost}`; }
 }
 const turnPhoto = by => { const n = (PHOTOS[cur.id] || []).length + 1; if (n > 1) setPhoto((photoAt + 1 + by + n) % n - 1); };
 function noise(id) { // the bird's call: a button, and the credit for the recording
@@ -428,7 +439,7 @@ function noise(id) { // the bird's call: a button, and the credit for the record
   if (s) { const c = $('scredit'), a = document.createElement('a'); c.textContent = `Sound: ${s.by}, `; a.href = s.page; a.textContent = s.lic; c.append(a); }
 }
 $('hear').onclick = $('hear2').onclick = () => { if (!cur) return; if (Sound.calling) Sound.hush(); else Sound.bird(cur.id); };
-$('real').onclick = $('real2').onclick = () => turnPhoto(1);
+$('real').onclick = $('real2').onclick = () => barred() ? unlock() : turnPhoto(1);
 
 async function reveal(id, first, met) { // met is called as soon as the bird can be seen
   const run = ++runId, go = still.matches ? 0 : 1; busy = true;
@@ -465,7 +476,7 @@ function ask(id, mode, kind) {
   if (kind === 'pick') choices([d.name, ...shuffle([...d.like]).slice(0, 3)]);
   else if (kind === 'type') { $('guess').value = ''; slots(); }
   hud(); lens(id); noise(id); Sound.hush();
-  if ((mode === 'quiz' || photoFirst) && (PHOTOS[id] || []).length) setPhoto(Math.floor(Math.random() * PHOTOS[id].length));
+  if ((mode === 'quiz' || photoFirst && mode !== 'rare') && (PHOTOS[id] || []).length) setPhoto(Math.floor(Math.random() * PHOTOS[id].length));
 }
 function choices(names) {
   $('opts').replaceChildren(...shuffle(names).map((n, i) => { const e = document.createElement('button'); e.dataset.name = n; e.innerHTML = `<span class="key" aria-hidden="true">${i + 1}</span><span>${cap(n)}</span>`; e.onclick = () => answer(n, e); return e; }));
@@ -559,10 +570,11 @@ $('skip').onclick = () => { if (busy || cur.lock) return; if (cur.mode === 'lear
 /* A rare bird in the binoculars (rare.js): its name is written in an empty box, and nothing can be lost by it: not seeds, the streak, the weather or the bird's history. */
 $('blankIn').oninput = () => { $('msg').textContent = ''; }; $('blankIn').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('check').click(); } };
 function rareCheck() {
-  const r = rares.judge(cur.id, $('blankIn').value); if (r === 'empty' || r === 'near') { $('msg').textContent = r === 'near' ? 'You’re on the right track. What’s its full name?' : 'Write a name first.'; $('blankIn').focus(); return; } rareDone(r === 'right');
+  const box = cur.kind === 'type' ? $('guess') : $('blankIn'); if (box === $('guess') && cur.text.length < free().length) { $('msg').textContent = 'Fill in every letter first.'; box.focus(); return; }
+  const r = rares.judge(cur.id, box === $('guess') ? cur.text : box.value); if (r === 'empty' || r === 'near') { $('msg').textContent = r === 'near' ? 'You’re on the right track. What’s its full name?' : 'Write a name first.'; box.focus(); return; } rareDone(r === 'right');
 }
 async function rareDone(right) {
-  const { id } = cur, d = BIRDS[id]; cur.lock = true; S.wild = ''; if (right) { cur.won = true; rares.win(id); setPhoto(-1); cur.seen = performance.now(); rares.flash($('view')); act(id, 'flap', 300); } else $('msg').textContent = `It’s a rare ${d.name}.`; save();
+  const { id } = cur, d = BIRDS[id]; cur.lock = true; S.wild = ''; S.clue = null; if (right) { cur.won = true; rares.win(id); setPhoto(-1); cur.seen = performance.now(); rares.flash($('view')); act(id, 'flap', 300); } else { $('msg').textContent = `It’s a rare ${d.name}.`; setPhoto(photoAt); } save();
   await wait(right ? 1300 : 1100); if (cur?.id !== id || cur.mode !== 'rare') return; const now = costs(S.use);
   $('q').hidden = true; $('done').hidden = false; $('dName').textContent = right ? `Rare ${d.name}` : `It was a rare ${d.name}`; $('dNews').textContent = right ? 'It’s yours, and it’s free. It’s moving into your landscape.' : 'It flew off, but you may meet it again. You’ve lost no seeds, and your streak is safe.'; $('dNews').hidden = false; $('dNews').className = '';
   $('dStreak').hidden = $('streak').hidden = true; $('dFact').textContent = `${d.fact} ${d.more}`; $('buy').hidden = true; $('homeText').textContent = right ? 'Watch it arrive' : 'Choose what to look through'; $('next').hidden = false; $('next').disabled = S.seeds < now.look; $('nextText').textContent = `${S.use > 3 ? 'Same camera' : 'Same binoculars'}, ${now.look ? seedsText(now.look) : 'free'}`; $('back').focus({ preventScroll: true });
@@ -596,7 +608,7 @@ async function turn(tier) {
   await reveal(id, first); if (cur?.id === id && !cur.lock) Sound.bird(id); if (cur?.kind === 'type' && matchMedia('(hover:hover)').matches) $('guess').focus({ preventScroll: true });
 }
 async function rareTurn(id) { // the look is free. A rare bird left waiting is there the next time, whatever the player looks through
-  S.wild = id; save(); if (!await fetched(id)) { busy = false; return; } busy = false; ask(id, 'rare', 'blank'); cur.seen = 0; const q = cur; await reveal(id, false, () => { if (cur === q) { cur.seen = performance.now(); rares.flash($('view')); } }); if (cur !== q || cur.lock) return; Sound.bird(id); if (matchMedia('(hover:hover)').matches) $('blankIn').focus({ preventScroll: true });
+  S.wild = id; save(); if (!await fetched(id)) { busy = false; return; } busy = false; ask(id, 'rare', 'blank'); if (clues()) dashes(); cur.seen = 0; const q = cur; await reveal(id, false, () => { if (cur === q) { cur.seen = performance.now(); rares.flash($('view')); } }); if (cur !== q || cur.lock) return; Sound.bird(id); if (matchMedia('(hover:hover)').matches) (cur.kind === 'type' ? $('guess') : $('blankIn')).focus({ preventScroll: true });
 }
 $('next').onclick = () => turn(S.use); $('back').onclick = () => home();
 function home() { Sound.hush(); runId++; busy = false; const id = cur?.id, won = cur?.won; cur = null; quiz = null; guest = null; $('scope').hidden = true; $('scope').classList.remove('rare'); $('dock').hidden = false; dirty = true; hud(); welcome(); weather(); if (id) pan(id, true); if (won) { arrive(id); say(`<b>A rare ${BIRDS[id].name} has moved in.</b> Press it to see it big.`); } prizeSoon(); if (S.over) setTimeout(gameOver, still.matches ? 600 : 3200); }
@@ -1461,7 +1473,7 @@ addEventListener('keydown', e => {
   if (k === 'escape') { if (open) { if (open.id === 'guesses') leaveGuess(); else if (open.id === 'duel') { if (!$('duelOut').hidden) $('duelOut').click(); } else if (open.id !== 'over' && open.id !== 'start') sheet('', false); } else if (!$('scope').hidden) $('leave').click(); else if (!$('dock').hidden) menu(false); return; }
   if (open) { const by = { arrowright: 1, arrowleft: -1 }[k]; if (open.id === 'closer' && by && !$('cReal').hidden) { e.preventDefault(); rares.turn(by); } return; }
   if ($('scope').hidden) { if (/^[1-5]$/.test(k) && !$('dock').hidden) $('tray').children[k - 1]?.querySelector('.pair').click(); return; }
-  const by = { arrowright: 1, arrowleft: -1 }[k]; if (by && !($('real').hidden && $('real2').hidden)) { e.preventDefault(); turnPhoto(by); return; }
+  const by = { arrowright: 1, arrowleft: -1 }[k]; if (by && !($('real').hidden && $('real2').hidden)) { e.preventDefault(); if (!barred()) turnPhoto(by); return; }
   if (k === 'arrowdown' && !$('hear').hidden) { e.preventDefault(); $('hear').click(); return; }
   if (!$('done').hidden) { if (k === 'b' && !$('buy').hidden) $('buy').click(); if (k === 'n' && !$('next').hidden) $('next').click(); return; }
   if ((cur?.kind === 'pick' || cur?.nine) && !$('q').hidden) { if (/^[1-9]$/.test(k)) $('opts').children[k - 1]?.click(); if (k === 'h' && !$('hint').hidden) $('hint').click(); }
