@@ -263,7 +263,7 @@ let zoom = 1, out1 = 1; // how far the player has zoomed in (up to CLOSEST) or o
 const CLOSEST = 3.2, LAND = 1920 + 2 * SIDE;
 function size() {
   const W = innerWidth, H = innerHeight, st = $('stage').style; trayH = $('tray').offsetHeight || trayH; headH = $('hud').offsetHeight || $('visit').offsetHeight || headH;
-  const clear = H - trayH - 14 - (W < 720 ? 78 : 56), most = Math.max(H / 1080, W / 1920), fits = (clear - headH) / (POND - HILL), least = W / LAND; // clear: where the boxes and message begin. Everything from the hilltop to the pond has to fit between the buttons and the boxes
+  const slim = W <= 720 || H <= 480, clear = H - trayH - (slim ? 8 + 56 : 14 + 56), most = Math.max(H / 1080, W / 1920), fits = (clear - headH) / (POND - HILL), least = W / LAND; // clear: where the boxes and message begin. Everything from the hilltop to the pond has to fit between the buttons and the boxes
   const all = H > W || fits > least * .8, K = !all ? most : H > W ? Math.min(most, Math.max(least, .42, fits)) : Math.max(least, Math.min(most, fits * .92)); // on a phone held sideways nothing would fit, so it just fills the screen
   out1 = Math.min(1, Math.max(least, clear / 1260, (H - clear) / 440) / K); /* no further than the added sky and grass reach */ zoom = Math.min(CLOSEST, Math.max(out1, zoom)); const k = K * zoom, w = 1920 * k, h = 1080 * k, near = Math.max(1, zoom), low = k / near;
   fit = { w, h, l: Math.max(SIDE * low, (W - 1920 * low) / 2) * near, t: (all || zoom < 1 ? clear - POND * low : Math.max(H - 1080 * low * 1.17, Math.min((H - 1080 * low) * .45, clear - POND * low))) * near, pans: LAND * k > W + 1 }; taller(fit.t > 0 ? Math.ceil(fit.t / k) + 6 : 0, SIDE); // zoomed in, the screen is a window onto the same view made bigger
@@ -272,8 +272,8 @@ function size() {
   buttons(); $('zoomIn').disabled = zoom >= CLOSEST - .01; $('zoomOut').disabled = zoom <= out1 + .01;
 }
 function buttons() {
-  const W = innerWidth, q = $('tray'), z = $('zoom'), m = $('openMenu').getBoundingClientRect(), row = m.height ? [...$('hud').querySelectorAll('button,.chip')].map(e => e.getBoundingClientRect()).filter(r => r.width && Math.abs(r.top - m.top) < 12) : [], spare = W < 720 && row.length && Math.min(...row.map(r => r.left)) > 120; // on a phone they go in the gap beside Menu, where they cover no birds
-  z.classList.toggle('row', !!spare); z.style.top = spare ? m.top + (m.height - 44) / 2 + 'px' : 'auto'; z.style.bottom = spare ? 'auto' : (q.offsetWidth > W - 128 ? trayH + (W < 720 ? 92 : 74) : 16) + 'px';
+  const W = innerWidth, q = $('tray'), z = $('zoom'), m = $('openStore').getBoundingClientRect(), row = m.height ? [...$('hud').querySelectorAll('button,.chip')].map(e => e.getBoundingClientRect()).filter(r => r.width && Math.abs(r.top - m.top) < 12) : [], spare = W <= 720 && row.length && Math.max(...row.map(r => r.right)) < W - 90; // on a phone they go at the end of the row with Store and Leaderboard, where they cover no birds
+  z.classList.toggle('row', !!spare); z.style.top = spare ? m.top + (m.height - 40) / 2 + 'px' : 'auto'; z.style.bottom = spare ? 'auto' : (q.offsetWidth > W - 128 ? trayH + (W <= 720 ? 70 : 74) : 16) + 'px';
 }
 function zoomTo(z, px = innerWidth / 2, py = innerHeight / 2) { // keeps what is under the point where it is
   const w = $('world'), x = (w.scrollLeft + px - fit.l) / fit.w, y = (w.scrollTop + py - fit.t) / fit.h; zoom = z; hush(); size(); w.scrollLeft = fit.l + x * fit.w - px; if (zoom > 1) w.scrollTop = fit.t + y * fit.h - py; dirty = true;
@@ -301,10 +301,11 @@ let shown = S.seeds;
 function counters(n) { $('seeds').textContent = n.toLocaleString('en-GB'); $('seeds2').textContent = $('guessBank').textContent = $('duelBank').textContent = seedsText(n); }
 function hud() { requestAnimationFrame(buttons);
   counters(shown); const n = owned().length;
-  $('count').innerHTML = `${n} of ${ORDER.length}<span class="word"> birds</span>${rares_(S) ? ` <b class="rares" aria-label="${rareText(rares_(S))}">+${rares_(S)}</b>` : ''}`;
+  $('count').innerHTML = `${n}<span class="word"> of ${ORDER.length} birds</span>${rares_(S) ? ` <b class="rares" aria-label="${rareText(rares_(S))}">+${rares_(S)}</b>` : ''}`;
   { const c = $('holos'), t = rares.likely(); c.innerHTML = rares.hologram(rares.holo()); c.dataset.tip = t; c.setAttribute('aria-label', `${rares.holo()} ${rares.holo() === 1 ? 'hologram' : 'holograms'}. ${t}`); }
-  $('combo').hidden = times() === 1; $('combo').textContent = times() > 1 ? `${S.streak} in a row: ×${times()}` : '';
-  $('chances').hidden = !S.mood; $('left').textContent = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances left`;
+  $('openBirds').setAttribute('aria-label', `${n} of ${ORDER.length} birds${rares_(S) ? `, ${rareText(rares_(S))}` : ''}: open the bird list`);
+  $('combo').hidden = times() === 1; $('combo').innerHTML = times() > 1 ? `<span><span class="word">${S.streak} in a row: </span>×${times()}</span>` : '';
+  $('chances').hidden = !S.mood; $('left').innerHTML = S.mood === 5 ? 'Last chance' : `${6 - S.mood} chances<span class="word"> left</span>`;
   $('pips').replaceChildren(...[1, 2, 3, 4, 5].map(i => { const e = document.createElement('i'); e.className = i <= 6 - S.mood ? 'on' : ''; return e; }));
   $('who').textContent = S.name || 'Player'; $('whoKey').textContent = S.key || ''; $('whoBadge').innerHTML = stack(rank(S), S.sets, S.years || {}) + emblem(S.name);
   const here = ORDER.filter(i => view().b[i]?.own), s = shopOf(view()); here.forEach(id => need(id).catch(() => say(LOST))); for (const k of [sitter(s), s.feeder && 'feeder', parked(s), s.sheikh && 'sheikh', (s.canoe || s.glider || s.didge) && 'canoe']) if (k) prop(k).catch(() => {}); for (const k of days.KEPT) if (s[k]) days.ready(k).catch(() => {}); hang(); dressAll();
