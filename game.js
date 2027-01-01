@@ -171,10 +171,15 @@ async function paintings(id) {
   const url = await unpack(`birds/${id}.webp`, PACKED[id][0], i => i < 6 ? 'image/webp' : 'image/jpeg', 0, true), a = { bg: url[6] };
   const im = await Promise.all(PARTS.map((p, i) => load(url[i])));
   PARTS.forEach((p, i) => a[p] = im[i]);
-  const c = a.far = document.createElement('canvas'), x = c.getContext('2d');
-  c.width = a.open.width; c.height = a.open.height; x.drawImage(a.open, 0, 0);
-  x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(10,12,16,.38)'; x.fillRect(0, 0, c.width, c.height);
+  Object.defineProperty(a, 'far', { enumerable: true, get: () => farWing(id, a.open) });
   art[id] = a; dirty = true;
+}
+const wings = new Map(); // the darker wing on the far side, made when a bird first opens its wings. Only the last 16 are kept: one for every bird filled a phone's memory
+function farWing(id, open) {
+  let c = wings.get(id); if (c) { wings.delete(id); wings.set(id, c); return c; }
+  if (wings.size >= 16) { const [old, was] = wings.entries().next().value; wings.delete(old); was.width = was.height = 0; }
+  c = document.createElement('canvas'); const x = c.getContext('2d'); c.width = open.width; c.height = open.height; x.drawImage(open, 0, 0);
+  x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(10,12,16,.38)'; x.fillRect(0, 0, c.width, c.height); wings.set(id, c); return c;
 }
 let dirty = true;
 const LOST = 'Some of the pictures didn’t load. Check your connection, then try again.';
@@ -185,7 +190,7 @@ const shiny = id => { const b = view().b[id]; return !!b?.own && !!b.rare && !b.
 const REST = { tilt: 0, head: 0, flap: null, hop: 0, tail: 0, dx: 0 };
 function ripples(c, m, line) { c.save(); c.translate(m.body[0] + m.body[2] / 2, line); c.scale(1, .13); c.lineWidth = 7; for (const [r, o] of [[.56, .5], [.74, .26]]) { c.beginPath(); c.arc(0, 0, m.body[2] * r, 0, 7); c.strokeStyle = `rgba(225,240,245,${o})`; c.stroke(); } c.restore(); }
 function paint(c, id, x, y, u, flip, p = REST, R) { // R is the rare form (see rare.js): a, its own pictures, and plume(layer), which draws its long feathers
-  if (!R && c === fc && shiny(id)) return rares.tiny(c, id, x, y, u, flip, p); const a = R ? R.a : art[id], m = a?.rig || RIG[id]; if (!a) return;
+  if (!R && c === fc && shiny(id)) return rares.tiny(c, id, x, y, u, flip, p); if (!R && c === fc && standing(c, id, x, y, u, flip, p)) return; const a = R ? R.a : art[id], m = a?.rig || RIG[id]; if (!a) return;
   const put = (im, r) => c.drawImage(im, r[0], r[1], r[2], r[3]);
   const turn = (px, py, d) => { c.translate(px, py); c.rotate(d * Math.PI / 180); c.translate(-px, -py); };
   const wing = (im, dx) => { c.save(); c.translate(m.shoulder[0] - m.openpiv[0] + dx, m.shoulder[1] - m.openpiv[1]); c.translate(0, m.openpiv[1]); c.scale(1, p.flap); c.translate(0, -m.openpiv[1]); put(im, m.open); c.restore(); };
@@ -202,6 +207,29 @@ function paint(c, id, x, y, u, flip, p = REST, R) { // R is the rare form (see r
   if (p.flap === null) { R?.plume('wing'); put(a.wing, m.wing); } else wing(a.open, 0);
   turn(m.neck[0], m.neck[1], p.head); R?.plume('crest'); put(a.head, m.head); R?.plume('face');
   c.restore();
+}
+/* Birds standing still in the landscape are drawn from small copies, not from their full paintings: with all 245 there, phones couldn't keep up
+   with about 1,200 big pictures in every frame. Each bird is painted once, a little bigger than it is shown, as two pictures (its head, and the rest
+   of it) on a few shared pages. A bird that is doing something is still drawn from its full painting. */
+const PAGE = 2048, EXTRA = 1.6, pages = [], copies = {}; let copying = 0; // copying: how long this frame has spent on making copies
+function room(w, h) { // a free place on a sheet, filled in rows
+  let s = pages.at(-1); if (s && s.x + w > PAGE) { s.x = 0; s.y += s.h; s.h = 0; }
+  if (!s || s.y + h > PAGE) { const c = document.createElement('canvas'); c.width = c.height = PAGE; s = { c, g: c.getContext('2d'), x: 0, y: 0, h: 0 }; s.g.imageSmoothingQuality = 'high'; c.addEventListener('contextrestored', () => { pages.length = 0; for (const i in copies) delete copies[i]; dirty = true; }); pages.push(s); }
+  const at = { c: s.c, g: s.g, x: s.x, y: s.y }; s.x += w; s.h = Math.max(s.h, h); return at;
+}
+function copyOf(id, u) { // null while there is no time to make it, or if the bird is too big for one
+  let s = copies[id]; if (s && u <= s.k * 1.01) return s; if (s?.k === 1 || copying > 7) return null; const t0 = performance.now();
+  const a = art[id], m = RIG[id], swim = BIRDS[id].swim, line = swim || m.feet[1], k = Math.min(1, u * EXTRA), P = [m.body, m.tail, m.wing, m.head, ...(swim ? [[m.body[0] - m.body[2] * .28, line - 20, m.body[2] * 1.56, 20 + m.body[2] * .12]] : [m.legs])];
+  const box = L => { const l = Math.min(...L.map(r => r[0])) - 6, t = Math.min(...L.map(r => r[1])) - 6; return [l, t, Math.max(...L.map(r => r[0] + r[2])) + 6 - l, Math.max(...L.map(r => r[1] + r[3])) + 6 - t]; };
+  const piece = (b, draw) => { const w = Math.ceil(b[2] * k) + 2, h = Math.ceil(b[3] * k) + 2, r = room(w, h), g = r.g; g.save(); g.beginPath(); g.rect(r.x, r.y, w, h); g.clip(); g.clearRect(r.x, r.y, w, h); g.translate(r.x + 1, r.y + 1); g.scale(k, k); g.translate(-b[0], -b[1]); draw(g); g.restore(); return { c: r.c, x: r.x + 1, y: r.y + 1, w: b[2] * k, h: b[3] * k, b }; };
+  const put = (g, n) => g.drawImage(a[n], ...m[n]), dry = g => { g.beginPath(); g.rect(-400, -400, 1200, 400 + line); g.clip(); }; // swimmers are cut off at the waterline
+  s = copies[id] = { k, line, rest: piece(box(P.filter(r => r !== m.head)), g => { if (swim) { ripples(g, m, line); dry(g); } else put(g, 'legs'); put(g, 'tail'); put(g, 'body'); put(g, 'wing'); }), head: piece(box([m.head]), g => { if (swim) dry(g); put(g, 'head'); }) };
+  copying += performance.now() - t0; return s;
+}
+const plain = p => p.flap === null && !p.tilt && !p.hop && !p.tail && !p.dx && !p.air && !p.dry;
+function standing(c, id, x, y, u, flip, p) { // true if the bird could be drawn from its copy
+  const s = plain(p) && art[id] && copyOf(id, u); if (!s) return false; const m = RIG[id], lay = q => c.drawImage(q.c, q.x, q.y, q.w, q.h, ...q.b);
+  c.save(); c.translate(x, y); c.scale(flip ? -u : u, u); c.translate(-m.feet[0], -s.line); lay(s.rest); c.translate(m.neck[0], m.neck[1]); c.rotate(p.head * Math.PI / 180); c.translate(-m.neck[0], -m.neck[1]); lay(s.head); c.restore(); return true;
 }
 /* Moves: each returns a pose for progress 0..1 */
 const bell = k => Math.sin(Math.PI * Math.min(1, Math.max(0, k)));
@@ -224,11 +252,20 @@ const act = (id, m, delay = 0) => { if (!still.matches) acts[id] = { m, t0: perf
 
 /* ---------- the landscape ---------- */
 const fc = $('flock').getContext('2d'); let guest = null, nextAct = 0, lastDraw = 0;
+/* Only what is on screen, and half a screen more on every side, is drawn again in each frame. The rest of the landscape keeps its last picture, so it is there
+   as soon as it is panned into view. After any change (dirty) everything is drawn. */
+function onScreen() {
+  const k = fit.w / 1920, w = $('world'), W = innerWidth / k, H = innerHeight / k, l = (w.scrollLeft - fit.l) / k - W / 2, t = (w.scrollTop - fit.t) / k - H / 2; return [Math.max(-wide, Math.floor(l)), Math.max(-high, Math.floor(t)), Math.min(1920 + wide, Math.ceil(l + 2 * W)), Math.min(1080, Math.ceil(t + 2 * H))];
+}
 function drawWorld(now) {
-  fc.clearRect(-wide, -high, 1920 + 2 * wide, 1080 + high); rares.begin(); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own); days.tick(now); const odd = days.pose(), pose_ = !who ? 0 : odd >= 0 ? odd : watcher(now, here); const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
+  const all = [-wide, -high, 1920 + wide, 1080], [L, T, R, B] = dirty || !fit.w ? all : onScreen(); copying = 0; fc.save(); fc.beginPath(); fc.rect(L, T, R - L, B - T); fc.clip(); drawPart(now, L, T, R, B); fc.restore();
+}
+function drawPart(now, L, T, R, B) {
+  fc.clearRect(L, T, R - L, B - T); rares.begin(); const s = shopOf(view()), who = sitter(s), here = ORDER.filter(i => view().b[i]?.own); days.tick(now); const odd = days.pose(), pose_ = !who ? 0 : odd >= 0 ? odd : watcher(now, here); const guest = guestOf(view()); if (s.feeder) dine(now, here); else diner = null;
   const car = parked(s), man = s.sheikh ? stroll(now, here) : null, _ = man && followSheikh(), back = man && man.y < 668; flow(fc, now); days.far(fc, now); if (back) drawSheikh(fc, now); if (car) stand(fc, car); if (swirl && now - swirl.t0 > SWIRL.all) swirl = null; // up the hills and in the field he is behind the car
-  const flock = (from, to) => { for (const id of ORDER) {
-    const w = nest(id), y = days.low(id); if (y <= from || y > to) continue; rares.egg(fc, id, now); if (days.lodger() === id || days.aboard() === id || diner?.id === id || posted(id) || leaving?.id === id || hawk === id || swirl?.ids.has(id)) continue; const b = view().b[id] || {}; if (!b.own) continue;
+  const near = []; for (const id of here) { const w = nest(id), far = w[2] * 480 + 20; if (landing?.id === id || w[0] + far > L && w[0] - far < R && w[1] + far > T && w[1] - far < B) near.push([id, w, days.low(id)]); }
+  const flock = (from, to) => { for (const [id, w, y] of near) {
+    if (y <= from || y > to) continue; rares.egg(fc, id, now); if (days.lodger() === id || days.aboard() === id || diner?.id === id || posted(id) || leaving?.id === id || hawk === id || swirl?.ids.has(id)) continue; const b = view().b[id] || {}; if (!b.own) continue;
     const a = landing?.id === id ? landed(now, w) : null; if (a) { paint(fc, id, w[0] + a.x, w[1] + a.y, w[2], w[3], a.p); continue; }
     paint(fc, id, w[0], w[1], w[2], w[3], b.alive ? pose(id, now) : REST);
   } };
@@ -524,7 +561,7 @@ const STREAK = 2, MOST = 3, times = () => { const n = S.streak || 0; return n < 
 const reward = () => Math.round(prize() * times() * rares.boost()), prize = () => { const t = tierOf(cur.id), full = cur.kind === 'type' ? Math.max(t.pick, t.type - FADE * wrote(cur.id)) : t.pick, hints = hinted(); return Math.max(Math.ceil(full / 10), Math.round(full * (1 - hints / 3))); };
 // A wrong answer takes a fixed number of seeds, plus a small percentage of the bank from tier 2 up.
 const loss = id => { const t = costs(BIRDS[id].tier); return t.wrong + Math.round(S.seeds * t.cut / 100); };
-const worth = () => { $('where').textContent = `Right +${reward()}, wrong${cur.kind === 'type' ? ' or skipped' : ''} −${loss(cur.id)}`; $('streak').hidden = times() === 1; $('streak').textContent = times() > 1 ? `${S.streak} in a row: seeds ×${times()}` : ''; };
+const worth = () => { $('where').textContent = `Right +${reward()}, wrong −${loss(cur.id)}${cur.kind === 'type' ? ', skipped 0' : ''}`; $('streak').hidden = times() === 1; $('streak').textContent = times() > 1 ? `${S.streak} in a row: seeds ×${times()}` : ''; };
 // Each bird keeps its last ten results (r right, h right with a hint, w wrong, s skipped) and the seeds its answers won and lost.
 const MARK = { r: ['✓', 'right'], h: ['✓', 'right with a hint'], w: ['✕', 'wrong'], s: ['–', 'skipped'] };
 function note(id, m, seeds = 0) {
@@ -557,7 +594,7 @@ $('hint').onclick = () => {
 };
 const TURNS = ['', 'night is falling.', 'it’s starting to rain.', 'a storm is coming.', 'the land is drying up.', 'the landscape has caught fire.', 'the fire has taken everything.'];
 const EASE = ['The sun is out again.', 'The rain has stopped, but it’s still dark.', 'The storm has passed, but it’s still raining.', 'The land is green again, but a storm is blowing.', 'The fire is out, but the land is dry.'];
-async function answer(n, btn, skipped = false) { // skipping a written question is a wrong answer in every way
+async function answer(n, btn, skipped = false) { // skipping a written question is a wrong answer in every way but one: it costs no seeds
   if (busy || cur.lock) return; const { id, mode, kind } = cur, d = BIRDS[id], t = tierOf(id), right = !skipped && n === d.name;
   if (mode === 'quiz') return quizAnswer(right, btn); if (mode === 'duel') return duelAnswer(right, n);
   cur.lock = true; const b = S.b[id] = { ...B(id), seen: 1, missed: !right }; S.turn++; plan(id, right, hinted() > 0); const wrote1 = kind === 'type' && !cur.nine; S.open = null; last = id; let news = '', crisis = false; ended = 0; if (kind === 'type' && !(right && cur.nine)) S.pen = { n: (S.pen?.n | 0) + 1, r: (S.pen?.r | 0) + (right ? 1 : 0) };
@@ -569,8 +606,8 @@ async function answer(n, btn, skipped = false) { // skipping a written question 
     if (b.alive && b.own) { cur.happy = true; setPhoto(-1); act(id, 'flap', 150); setTimeout(() => cur?.id === id && act(id, 'feed'), 1700); setTimeout(() => cur?.id === id && act(id, 'look'), 4600); }
   } else {
     if (btn) { btn.className = 'no'; [...$('opts').children].find(e => e.dataset.name === d.name).className = 'yes'; }
-    $('msg').textContent = `It’s a ${d.name}.`; const cost = loss(id); ended = S.streak || 0; S.streak = 0; note(id, skipped ? 's' : 'w', -Math.min(cost, S.seeds)); const below = cost > S.seeds, dark = S.mood; crisis = change(-cost, $('seeds2'), true, 'wrong');
-    news = crisis ? `${below ? 'You’re out of seeds' : dark ? 'That’s another wrong answer' : 'That’s three wrong in a row'}, and ${TURNS[S.over ? 6 : S.mood]}` : S.bad === 2 ? 'That’s two wrong in a row. One more and the weather turns.' : skipped ? 'Skipping counts as a wrong answer.' : '';
+    $('msg').textContent = `It’s a ${d.name}.`; const cost = skipped ? 0 : loss(id); ended = S.streak || 0; S.streak = 0; note(id, skipped ? 's' : 'w', -Math.min(cost, S.seeds)); const below = cost > S.seeds, dark = S.mood; crisis = change(-cost, $('seeds2'), true, 'wrong');
+    news = crisis ? `${below ? 'You’re out of seeds' : dark ? 'That’s another wrong answer' : 'That’s three wrong in a row'}, and ${TURNS[S.over ? 6 : S.mood]}` : S.bad === 2 ? 'That’s two wrong in a row. One more and the weather turns.' : skipped ? 'Skipping costs no seeds, but it counts as a wrong answer.' : '';
   }
   await wait(right ? 650 : 1300); if (cur?.id !== id) return;
   finish(right, news, crisis);
@@ -664,7 +701,7 @@ function change(n, from, bad, said) { // said is 'right' or 'wrong' after an ans
   S.seeds = Math.max(0, old + n);
   if (said === 'right') { S.bad = 0; if (S.mood) S.mood--; }
   if (said === 'wrong') { S.bad = (S.bad || 0) + 1; crisis = S.mood > 0 || old + n < 0 || S.bad >= ROW; if (crisis) { S.bad = 0; if (S.mood === 5) S.over = true; else S.mood++; } }
-  save(); scatter(n, rect); Sound.seeds(n, bad); return crisis;
+  save(); if (n) { scatter(n, rect); Sound.seeds(n, bad); } return crisis;
 }
 let countRun = 0;
 function scatter(n, rect) {
