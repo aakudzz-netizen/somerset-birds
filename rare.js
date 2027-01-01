@@ -5,7 +5,7 @@
 function Rares(g) {
   const { $, still, art, paint, REST, MOVES, act, pose, cap } = g, S = () => g.S(), look = RARES(art), { Plumes, rareArt, EVOLVE } = look;
   const BIGGER = 1.35, BASE = 100, OF = 5000; // 100 in 5,000 is one look in 50; each hologram adds 1 in 5,000
-  const has = id => !!S().b[id]?.rare, mine = () => ORDER.filter(has), others = () => ORDER.filter(i => !has(i)); let dice = Math.random;
+  const has = id => !!S().b[id]?.rare, mine = () => ORDER.filter(has), others = () => ORDER.filter(i => !has(i) && !g.prized(i)); /* crowd favourites come only with a perfect big year */ let dice = Math.random;
 
   /* ---------- drawing ---------- */
   // one foil for the landscape and one for large birds. A phone may take the graphics chip away from a page in the background, so a lost one is made again
@@ -47,7 +47,7 @@ function Rares(g) {
   /* ---------- how likely they are ---------- */
   const things = () => g.wares().filter(k => S().shop?.[k]).length, holo = () => things() + Math.max(0, S().holo | 0), chance = () => (BASE + holo()) / OF; // each thing in the store counts once, however often it's bought
   const meets = () => { const L = others(); return L.length && dice() < chance() ? L[Math.floor(dice() * L.length)] : ''; };
-  const likely = () => { const n = BASE + holo(), h = holo(); return !others().length ? `You have all ${ORDER.length} rare birds.` : `Each new bird you look for has a ${n} in 5,000 chance of being rare: about 1 in ${Math.round(OF / n)}. ${h ? `${h} ${h === 1 ? 'hologram adds' : 'holograms add'} ${h} in 5,000.` : 'Each hologram adds 1 in 5,000.'} Everything in the store comes with one, the first time you buy it.`; };
+  const likely = () => { const n = BASE + holo(), h = holo(); return !others().length ? mine().length === ORDER.length ? `You have all ${ORDER.length} rare birds.` : 'You have every rare bird you can find. The crowd favourites left only come with a perfect big year.' : `Each new bird you look for has a ${n} in 5,000 chance of being rare: about 1 in ${Math.round(OF / n)}. ${h ? `${h} ${h === 1 ? 'hologram adds' : 'holograms add'} ${h} in 5,000.` : 'Each hologram adds 1 in 5,000.'} Everything in the store comes with one, the first time you buy it. Five crowd favourites never turn up this way: each comes only with a perfect big year.`; };
   const hologram = (n, c = '') => `<span class="holo ${c}" aria-hidden="true"><span class="foil"><i class="etch"></i><i class="hid"></i><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="edge"></i></span><b>${n}</b></span>`;
 
   /* ---------- writing a rare bird's name ---------- */
