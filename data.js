@@ -251,10 +251,10 @@ const ORDER = ["sparrow", "bluetit", "starling", "robin", "goldfinch", "longtail
 // Seeds for each tier: look = cost of one look, pick and type = rewards, wrong and cut = loss for a wrong answer (seeds, plus this percentage of the bank), buy = price of a bird.
 const TIERS = [
   {"name": "Pocket pair", "look": 0, "pick": 10, "type": 30, "wrong": 3, "cut": 0, "buy": 30, "text": "Grandad’s. One lens is cracked, a cork stands in for an eyecup, and the spider comes free.", "alt": "Battered old leather and brass binoculars with cracked glass, silver tape, string and a cobweb"},
-  {"name": "Field pair", "look": 4, "pick": 22, "type": 66, "wrong": 8, "cut": 5, "buy": 60, "text": "So well camouflaged that you’ll put them down and lose them. Compass and acorn included.", "alt": "Muddy green binoculars sprouting twigs and daisies on a red strap with a compass"},
-  {"name": "Marsh pair", "look": 8, "pick": 40, "type": 121, "wrong": 15, "cut": 6, "buy": 105, "text": "Fully buoyant. Comes with two lifebelts, a snorkel and a duck who’s seen it all before.", "alt": "Blue and yellow binoculars wearing lifebelts with a rubber duck and snorkel"},
-  {"name": "Camera", "look": 12, "pick": 50, "type": 140, "wrong": 22, "cut": 8, "buy": 150, "text": "A proper camera at last. It even has a bird on it.", "alt": "Black camera with a ribbed zoom lens, a white bird badge and a tan strap"},
-  {"name": "Ultra zoom", "look": 20, "pick": 70, "type": 180, "wrong": 35, "cut": 10, "buy": 240, "text": "Fully camouflaged, apart from the beads, bell, dice and duck.", "alt": "Huge camouflaged zoom lens on a camera, with leaves, beads, dice, a bell, a feather and a rubber duck in a hat"}
+  {"name": "Field pair", "look": 4, "pick": 22, "type": 66, "wrong": 8, "cut": 5, "buy": 100, "text": "So well camouflaged that you’ll put them down and lose them. Compass and acorn included.", "alt": "Muddy green binoculars sprouting twigs and daisies on a red strap with a compass"},
+  {"name": "Marsh pair", "look": 8, "pick": 40, "type": 121, "wrong": 15, "cut": 6, "buy": 200, "text": "Fully buoyant. Comes with two lifebelts, a snorkel and a duck who’s seen it all before.", "alt": "Blue and yellow binoculars wearing lifebelts with a rubber duck and snorkel"},
+  {"name": "Camera", "look": 12, "pick": 50, "type": 140, "wrong": 22, "cut": 8, "buy": 300, "text": "A proper camera at last. It even has a bird on it.", "alt": "Black camera with a ribbed zoom lens, a white bird badge and a tan strap"},
+  {"name": "Ultra zoom", "look": 20, "pick": 70, "type": 180, "wrong": 35, "cut": 10, "buy": 450, "text": "Fully camouflaged, apart from the beads, bell, dice and duck.", "alt": "Huge camouflaged zoom lens on a camera, with leaves, beads, dice, a bell, a feather and a rubber duck in a hat"}
 ];
 // Joints and part positions for each painted bird, in a 400 x 320 space: [x, y, width, height] or [x, y].
 const RIG = {

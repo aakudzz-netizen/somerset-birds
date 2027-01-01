@@ -32,7 +32,7 @@ function reach() { const n = total(S), r = rares_(S); if (S.got?.n !== n || (S.g
 function award() { let n = 0; for (let k = 1; k < 6; k++) if (!S.sets?.[k] && inTier(k).length && !inTier(k).some(i => !B(i).own)) { S.sets = { ...S.sets, [k]: true }; n = k; } return n; }
 const owned = () => ORDER.filter(i => B(i).own), inTier = n => ORDER.filter(i => BIRDS[i].tier === n);
 // Each big year with every bird named moves every tier's costs (a look, and a wrong answer) down a level for good. Prizes, bird prices and bait stay the same.
-const EASES = [1, 2]; // only the big years of these tiers do that, so the top tiers never get cheap
+const EASES = [1, 2, 3, 4]; // the big years of these tiers do that; tier 5 has no tier above it
 const perfect = () => EASES.filter(n => inTier(n).length && S.years?.[n] >= inTier(n).length).length, costs = tier => TIERS[Math.max(1, tier - perfect()) - 1];
 /* One crowd favourite in each tier whose rare form can't be met, hatched or won on the wheel: only a perfect big year of its tier brings it.
    S.crowned[tier] = it has been given for the big years finished so far. It survives a restart, so the bird then has to be won again. */
@@ -1560,7 +1560,7 @@ const TIPS = [
   ['Learn the birds', 'Look through the binoculars and name the bird. Right answers win seeds, wrong ones cost a few. Birds keep coming back until you know them.', p => { p.innerHTML = '<img src="scenes/cut1.webp" alt="">'; }],
   ['Fill your landscape', 'After a right answer, spend seeds to move that bird in. Next time you see it, write its name to bring it to life.', p => { const c = document.createElement('canvas'); c.width = 495; c.height = 420; p.append(c); need('robin').then(() => { const x = c.getContext('2d'); x.scale(495 / 312, 420 / 264); portrait(x, 'robin'); }).catch(() => {}); }],
   ['Open better binoculars', `Each tier has its own birds. The next pair stays locked until ${NEED} birds from the tier below are in your landscape.`, p => { p.innerHTML = `<i><img src="scenes/cut1.webp" alt=""><em>${NEED} birds</em></i><svg width="34" height="24" viewBox="0 0 34 24"><path d="M2 12h27M20 3l10 9-10 9" fill="none" stroke="#2c5145" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><i><img src="scenes/cut2.webp" alt=""></i><i class="shut"><img src="scenes/cut3.webp" alt=""></i>`; }],
-  ['Take on a big year', 'Bring every bird of a tier to life to unlock its big year. Each goes somewhere new, from Wales to the Cotswolds. Name every bird to win a rare one. In tiers 1 and 2, looks and mistakes then cost less too.', p => { p.innerHTML = '<span class="yr">A big year</span>'; }]];
+  ['Take on a big year', 'Bring every bird of a tier to life to unlock its big year. Each goes somewhere new, from Wales to the Cotswolds. Name every bird to win a rare one. In tiers 1 to 4, looks and mistakes then cost less too.', p => { p.innerHTML = '<span class="yr">A big year</span>'; }]];
 let tipAt = 0; function tip(n) {
   tipAt = n; const [h, t, draw] = TIPS[n], end = n === TIPS.length - 1; $('tipNo').textContent = `How to play, ${n + 1} of ${TIPS.length}`; $('tipHead').textContent = h; $('tipText').textContent = t; $('tipPic').replaceChildren(); draw($('tipPic'));
   $('tipDots').replaceChildren(...TIPS.map((_, i) => { const d = document.createElement('i'); if (i <= n) d.className = 'on'; return d; })); $('tipNext').textContent = end ? 'Start playing' : 'Next'; $('tipSkip').hidden = end;
