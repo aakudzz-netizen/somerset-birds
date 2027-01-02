@@ -102,7 +102,7 @@ function adopt(s) { // make this the game on screen
 }
 async function sync() { // take whichever copy is newer, then keep the online one up to date
   if (!net || !S.key || synced === S.key) return; const key = S.key;
-  try { const s = await fetchGame(key); if (S.key !== key) return; if (s && s.t > startT && s.t !== S.t) { if (cur) return; adopt(s); if (S.over && $('start').hidden) gameOver(); } synced = key; if (!s || S.t > s.t || !Object.keys(mine).length) push(); } catch {}
+  try { const s = await fetchGame(key); if (S.key !== key) return; if (s && s.t > startT && s.t !== S.t) { if (cur || poaching()) return; adopt(s); if (S.over && $('start').hidden) gameOver(); } synced = key; if (!s || S.t > s.t || !Object.keys(mine).length) push(); } catch {}
 }
 function claudeNet(db, uid, may) { // saving on claude.ai
   return { may,
@@ -270,7 +270,7 @@ function drawPart(now, L, T, R, B) {
     paint(fc, id, w[0], w[1], w[2], w[3], b.alive ? pose(id, now) : REST);
   } };
   const seat = () => { if (who) stand(fc, who, pose_); if (s.feeder) stand(fc, 'feeder'); }; let from = -1; // things further down the picture stand nearer to us
-  for (const [y, draw] of [[FRONT, seat], ...(man && !back ? [[man.y, () => drawSheikh(fc, now)]] : []), ...(s.canoe ? [[paddle(now).y, () => drawCanoe(fc, now)]] : []), ...(s.didge ? [[DIDGE, () => drawDidge(fc, now)]] : []), ...days.layers(fc, now, here)].sort((a, b) => a[0] - b[0])) { flock(from, y); draw(); from = y; } flock(from, 9999); if (hawk) drawHawk(fc, now);
+  for (const [y, draw] of [[FRONT, seat], [POACH.y, () => drawPoacher(fc)], ...(man && !back ? [[man.y, () => drawSheikh(fc, now)]] : []), ...(s.canoe ? [[paddle(now).y, () => drawCanoe(fc, now)]] : []), ...(s.didge ? [[DIDGE, () => drawDidge(fc, now)]] : []), ...days.layers(fc, now, here)].sort((a, b) => a[0] - b[0])) { flock(from, y); draw(); from = y; } flock(from, 9999); if (hawk) drawHawk(fc, now);
   if (s.feeder) drawGuest(fc, now, guest); if (diner) drawDiner(fc, now); if (s.glider) drawGlider(fc, now); if (swirl) drawSwirl(fc, now, here);
 }
 /* A bought bird flies in, then ripples and a name mark the spot for a few seconds */
@@ -290,7 +290,7 @@ function arrive(id) {
 const alive = () => ORDER.filter(id => B(id).own && B(id).alive);
 const living = () => ORDER.filter(i => view().b[i]?.own && view().b[i].alive); // in the landscape on screen, which may be another player's
 function frame(now) {
-  requestAnimationFrame(frame); if (year.on) { year.frame(now); return; }
+  requestAnimationFrame(frame); if (poaching()) return; if (year.on) { year.frame(now); return; }
   if (document.hidden || now - lastDraw < 32) return; if (rares.viewing) { rares.frame(now); lastDraw = now; return; }
   const open = !$('scope').hidden;
   if (open) { if (cur) drawBird(now); }
@@ -363,7 +363,7 @@ function hud() { requestAnimationFrame(buttons);
   $('hits').replaceChildren(...days.hits(), ...(visit || !s.didge ? [] : [didgeHit()]), ...(visit ? [] : [s.sheikh && 'sheikh', sitter(s)].filter(Boolean).map(betHit)), ...here.filter(id => id !== guest && !starsOf(view()).includes(id)).sort((a, b) => nest(b)[2] - nest(a)[2]).map(hit)); followSheikh(); // people under the birds, so a bird in front of them can still be pressed
   if (s.feeder && !visit) { const b = document.createElement('button'); b.id = 'feederHit'; b.setAttribute('aria-label', 'Bird feeder: choose which bird stays here'); b.title = 'Choose a bird for the feeder'; b.onclick = () => { if (guest) Sound.bird(guest); feederCard(); }; $('hits').append(b); } else if (guest) $('hits').append(hit(guest));
   if (s.deluxe) $('hits').append(...starsOf(view()).map((id, n) => { if (id) return hit(id); if (visit) return null; const b = document.createElement('button'), [x, y] = STANDS[n]; b.className = 'stand'; b.setAttribute('aria-label', `Deluxe bird stand, place ${n + 1}: choose a bird`); b.title = 'Choose a bird to stand here'; b.style.cssText = `left:${x / 19.2}%;top:${y / 10.8}%;width:max(44px,7%);height:max(44px,7%)`; b.onclick = () => feederCard(n); return b; }).filter(Boolean));
-  $('hits').append(...rares.eggHits());
+  $('hits').append(...rares.eggHits(), ...(visit ? [] : [poachHit()]));
   $('tray').replaceChildren(...TIERS.map((t, i) => {
     const k = i + 1, slot = document.createElement('div'), b = document.createElement('button'), birds = inTier(k).length, open = birds && unlocked(k), { look } = costs(k), can = open && S.seeds >= look; b.disabled = !can; b.className = 'pair' + (S.use === k && can ? ' on' : '');
     b.innerHTML = `<img src="scenes/cut${k}.webp" alt=""><b><span class="key" aria-hidden="true">${k}</span>${t.name}</b><span class="had" aria-label="${homed(k)} of ${SIZE[i]} birds in the landscape"><strong>${homed(k)}</strong>/${SIZE[i]}</span><small>${!unlocked(k) ? `Needs ${NEED} in tier ${i}` : !birds ? 'Coming soon' : !look ? 'Free to use' : can ? seedsText(look) + ' a look' : 'Needs ' + seedsText(look)}</small>`;
@@ -408,6 +408,22 @@ function bigYear(k) { if (busy || S.over || visit || !ripe(k)) return; Sound.hus
 const days = Days({ $, still, cap, cel, art, REST, BIRDS, Sound, unpack, load, S: () => S, view: () => view(), visiting: () => !!visit, need: id => need(id), paint: (...a) => paint(...a), flight: (...a) => flight(...a), change: (...a) => change(...a), save: () => save(), say: t => say(t), near: () => near(), sheet: (...a) => sheet(...a), seedsText: n => seedsText(n), price: k => price(k), owned: () => owned(), portrait: (...a) => portrait(...a), hud: () => hud(), tintOf: k => trial?.k === k ? trial.hex : tintOf(k), sitter: s => sitter(s), weather: () => weather(), gloom: () => dim(gloomy()), wake: () => { dirty = true; },
   high: () => high, wide: () => wide, seen: s => onShow(s), posted: i => posted(i), stars: (c, now, lit) => drawStars(c, now, lit), starred: () => starsOf(view()), shop: () => shopOf(S), showing: () => $('scope').hidden && !document.querySelector('.sheet:not([hidden])'), free: () => $('scope').hidden && $('start').hidden && !busy && !visit && !year.on && !document.querySelector('.sheet:not([hidden])'), idle: i => art[i] && !acts[i] && diner?.id !== i && hawk !== i && landing?.id !== i && settling?.id !== i && leaving?.id !== i && !posted(i) && days.aboard() !== i && !swirl?.ids.has(i), lookAt: x => { see(x); }, look: k => { see(days.middle(k)); } });
 const nest = id => days.nest(id);
+/* ---------- the poacher: he always stands at the edge of the landscape, and pressing him opens Peck the poacher (peck.js, made by art/peck.py) ----------
+   S.peck = { won, team, plans, odds }, emptied by a restart. The birds who fight are the ones in the landscape, and none is ever lost. Battles never touch the streak, the weather or a bird's history */
+const POACH = { x: -200, y: 930, h: 205 }, poachPic = new Image(); poachPic.onload = () => { dirty = true; }; poachPic.src = POACHER.pic;
+const poaching = () => !!peck?.on; let peck = null, freed = [];
+function drawPoacher(c) { if (!poachPic.width) return; const k = POACH.h / POACHER.h, { x, y } = POACH; c.fillStyle = 'rgba(20,32,10,.34)'; c.beginPath(); c.ellipse(x + 10, y - 2, 40, 8, 0, 0, 7); c.fill(); c.imageSmoothingQuality = 'high'; c.drawImage(poachPic, x - POACHER.x * k, y - POACH.h, POACHER.w * k, POACH.h); }
+function poachHit() { const b = document.createElement('button'); b.id = 'poachHit'; b.setAttribute('aria-label', 'The poacher: play Peck the poacher'); b.title = 'Peck the poacher'; b.style.cssText = `left:${POACH.x / 19.2}%;top:${POACH.y / 10.8}%;width:max(44px,${80 / 19.2}%);height:max(44px,${POACH.h * .78 / 10.8}%)`; if (!S.peck?.met) b.innerHTML = '<i aria-hidden="true">!</i>'; b.onclick = poach; return b; }
+const caught = (k, rare) => ORDER.filter(i => BIRDS[i].tier === k && !(rare ? prized(i) || B(i).rare : B(i).own)); // what can be in his cage: birds of the tier the player doesn't have, never a crowd favourite's rare form
+function poach() {
+  if (visit || busy || poaching() || S.over) return; hush();
+  peck ||= Peck({ host: $('peck'), on: false, seeds: () => S.seeds, pay: n => { S.seeds = Math.max(0, S.seeds + n); shown = S.seeds; save(); }, save: () => S.peck ||= {}, keep: () => save(), missing: caught, cage: (k, rare) => pick(caught(k, rare)) || null,
+    owned: () => ORDER.filter(i => B(i).own).flatMap(i => B(i).rare ? [[i, 0], [i, 1]] : [[i, 0]]), win: (l, id, rare) => { // a level won for the first time. The seeds are paid by pay()
+      let t = ''; if (id) { freed.push(id); if (rare) rares.win(id); else { S.b[id] = { ...B(id), own: true, paid: 0, alive: false, when: Date.now() }; if (prizeFor(id)) S.prize = id; } t = `<p>It moves into your landscape${rare ? '' : '. Write its name next time you see one to bring it to life'}.</p>`; }
+      if (!l.night) { S.holo = (S.holo | 0) + 1; t += '<p>You found a hologram too, so rare birds are a little likelier.</p>'; } return t; },
+    leave: () => { peck.on = false; peck.close(); sheet('', false); hud(); dirty = true; const id = freed.at(-1), n = new Set(freed).size; freed = []; if (!id) return; pan(id, true); arrive(id); prizeSoon(); say(n > 1 ? `<b>${n} freed birds have moved in</b>, the ${titled(id)} last.` : `<b>The ${titled(id)} is free,</b> and has moved in.`); } });
+  $('peck').play = peck; /* for the tests only */ sheet('peck'); peck.on = true; peck.enter();
+}
 const rares = Rares({ $, prized, unpack, load: u => load(u), still, art, paint, ripples, REST, MOVES, act, pose, cap, titled, shiny, far: (a, b) => far(a, b), need: id => need(id), album: id => album(id), nest: id => nest(id), S: () => S, view: () => view(), visiting: () => !!visit, wares: () => wares.filter(w => w.k).map(w => w.k), prizeFor: id => prizeFor(id), save: () => save(), say: t => say(t), sheet: (...a) => sheet(...a), busy: () => busy, wake: () => { dirty = true; }, worth: () => { if (cur?.mode === 'learn' && !cur.lock) worth(); },
   gain: n => { scatter(n, $('hWheelBox').getBoundingClientRect()); Sound.prize(n); }, arrive: id => { dirty = true; pan(id, true); arrive(id); prizeSoon(); say(`<b>A rare ${BIRDS[id].name} has moved in.</b> Press it to see it big.`); }, started: () => $('start').hidden && !!S.key && !year.on, free: () => $('start').hidden && !year.on && !duel && !document.querySelector('.sheet:not([hidden])') });
 
@@ -834,7 +850,7 @@ function gameOver() {
 
 
 /* ---------- quiz ---------- */
-const sheet = (id, on = true) => { hush(); for (const e of document.querySelectorAll('.sheet')) e.hidden = true; if (on) { $(id).hidden = false; $(id).scrollTop = 0; $(id).querySelector('button').focus({ preventScroll: true }); } };
+const sheet = (id, on = true) => { hush(); for (const e of document.querySelectorAll('.sheet')) e.hidden = true; if (on) { $(id).hidden = false; $(id).scrollTop = 0; $(id).querySelector('button')?.focus({ preventScroll: true }); } };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => sheet('', false));
 function quizCard(done) {
   $('qTitle').textContent = done === undefined ? 'Quiz' : done === 1 ? 'You named 1 bird' : `You named ${done} birds`;
@@ -939,7 +955,7 @@ let duel = null, dare = null, here = {}, skew = null, met = 0, beating = false, 
 const DUELS = 'somerset-birds-duels'; let willing = read(DUELS, true) !== false; // set in the menu
 const clock = () => Date.now() + (skew || 0), safeName = n => { const t = tidy(n) || 'Player'; return rude(t) ? 'Player' : t; };
 const common = b => ORDER.filter(i => B(i).own && b?.[i]?.own), code = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
-const able = () => net?.web && S.key && synced === S.key && $('start').hidden && !S.over && !year.on;
+const able = () => net?.web && S.key && synced === S.key && $('start').hidden && !S.over && !year.on && !poaching();
 function verdict(d, side, now) { // win, loss, draw or off (called off, nobody pays), or null while it is still open
   const r = d.ready || {}, me = d.ans?.[side]?.r, it = d.ans?.[side === 'a' ? 'b' : 'a']?.r; if (d.no) return 'off';
   if (!d.go) return now > d.t + 35000 ? 'off' : null; if (!r.a || !r.b) return now > d.go + 22000 ? 'off' : null;
@@ -1431,6 +1447,7 @@ function paintIt(k, hex) { // hex is empty to go back to the item's own colour
   see(spotOf(k)); const [name] = partOf(k); say(`<b>${name}: ${hex ? 'your new colour is on.' : 'back to the first colour.'}</b> You can change it again in the store.`);
 }
 $('dyeGo').onclick = () => { if (mix && !mix.old) paintIt(mix.k, mixed()); }; $('dyeBack').onclick = () => { if (mix) paintIt(mix.k, ''); };
+$('toPoach').onclick = () => { if (!visit && !busy && !S.over) { sheet('', false); poach(); } };
 $('openStore').onclick = () => { store(); sheet('store'); };
 
 /* ---------- visiting another player's landscape: look and listen only ----------
@@ -1512,7 +1529,7 @@ $('again').onclick = restart;
   addEventListener('click', e => { if (e.detail && matchMedia('(hover:hover)').matches) setTimeout(hand); }); // not on touch screens, where it would keep opening the keyboard
 }
 addEventListener('keydown', e => {
-  if (year.on || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const open = document.querySelector('.sheet:not([hidden])'), k = e.key.toLowerCase();
+  if (year.on || poaching() || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; const open = document.querySelector('.sheet:not([hidden])'), k = e.key.toLowerCase();
   if (visit && !open) { if (k === 'escape' && !$('pop').hidden) hush(); else if (k === 'escape') $('vBack').click(); return; }
   if (!open && !$('pop').hidden && !['enter', ' ', 'tab', 'shift'].includes(k)) { hush(); if (k === 'escape') return; }
   if (!open && $('scope').hidden && !e.metaKey && !e.ctrlKey && ['+', '=', '-', '−'].includes(k)) return glide(k === '-' || k === '−' ? 1 / 1.5 : 1.5);

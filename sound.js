@@ -93,7 +93,7 @@ const Sound = (() => {
     try {
       if (!ctx) {
         ctx = new (window.AudioContext || window.webkitAudioContext)(); const top = ctx.createDynamicsCompressor(); top.threshold.value = -14; top.connect(ctx.destination);
-        duck = ctx.createGain(); duck.connect(top); tune = ctx.createGain(); tune.gain.value = on.music && !deck ? .6 : 0; tune.connect(duck); fx = ctx.createGain(); fx.connect(top); fx.gain.value = on.fx ? 1 : 0;
+        duck = ctx.createGain(); duck.connect(top); tune = ctx.createGain(); tune.gain.value = on.music && !deck && !aside ? .6 : 0; tune.connect(duck); fx = ctx.createGain(); fx.connect(top); fx.gain.value = on.fx ? 1 : 0;
         timer = setInterval(() => { tick(); spin(); }, 120);
       }
       if (ctx.state === 'suspended' && !document.hidden) ctx.resume().then(tick, () => {});
@@ -101,9 +101,12 @@ const Sound = (() => {
   }
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, wake, { capture: true });
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {}); });
+  let aside = false; function hold(yes) { // the music waits while something else plays instead, and its button stays as it was
+    aside = yes; if (ctx && !deck) tune.gain.setTargetAtTime(on.music && !yes ? .6 : 0, ctx.currentTime, .3);
+  }
   function set(what, yes) {
     on[what] = yes; try { localStorage.setItem(PREF, JSON.stringify(on)); } catch {}
-    wake(); if (!ctx) return; if (what === 'music' && !yes) lift(); const t = ctx.currentTime; (what === 'music' ? tune : fx).gain.setTargetAtTime(yes ? what === 'music' ? deck ? 0 : .6 : 1 : 0, t, .12); if (what === 'fx' && !yes) hush();
+    wake(); if (!ctx) return; if (what === 'music' && !yes) lift(); const t = ctx.currentTime; (what === 'music' ? tune : fx).gain.setTargetAtTime(yes ? what === 'music' ? deck || aside ? 0 : .6 : 1 : 0, t, .12); if (what === 'fx' && !yes) hush();
   }
 
   /* ---------- the record player: the other music stops while a record is on (records.js) ---------- */
@@ -117,7 +120,7 @@ const Sound = (() => {
     if (!deck || !ctx || ctx.state !== 'running') return; const d = deck, now = ctx.currentTime; while (d.n < d.of && d.t0 + d.n * d.each < now + .5) { const t = d.t0 + d.n * d.each; if (t > now - .05) d.step(d.n, Math.max(t, now + .005)); d.n++; } if (d.n >= d.of && now > d.t0 + 61.5) { lift(); d.ended?.(d.id); }
   }
   function lift(quick) { // takes the needle off
-    if (!deck) return; const { bus } = deck; deck = null; bus.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => bus.disconnect(), 600); if (!quick) tune.gain.setTargetAtTime(on.music ? .6 : 0, ctx.currentTime + .3, .5);
+    if (!deck) return; const { bus } = deck; deck = null; bus.gain.setTargetAtTime(0, ctx.currentTime, .06); setTimeout(() => bus.disconnect(), 600); if (!quick) tune.gain.setTargetAtTime(on.music && !aside ? .6 : 0, ctx.currentTime + .3, .5);
   }
   /* ---------- noises for the days out, made live as well ---------- */
   function noise(what) {
@@ -174,5 +177,5 @@ const Sound = (() => {
     const BEATS = [1, .2, .55, .2, .9, .35, .7, .1]; for (let i = 0, u = t + .3; u < end - .4; i++, u += .19) { const k = BEATS[i % 8] * (i % 32 > 27 ? .3 : 1); for (const m of mouth) m.f.setTargetAtTime(m.a + (m.b - m.a) * k, u, .035); buzz.gain.setTargetAtTime(.55 + .45 * k, u, .03); if (i % 32 === 28) { s.frequency.setTargetAtTime(138.6, u, .03); s.frequency.setTargetAtTime(69.3, u + .42, .04); } } // now and then a hoot, an octave up
     for (const o of [s, sub, wob, air]) { o.start(t); o.stop(end + .05); } call = { s, g }; duck.gain.setTargetAtTime(.18, t, .15); s.onended = () => { if (call?.s === s) { call = null; duck.gain.setTargetAtTime(1, ctx.currentTime, .6); } };
   }
-  return { on, set, wake, record, lift, noise, get deck() { return deck && { id: deck.id, at: Math.max(0, ctx.currentTime - deck.t0) }; }, seeds, tock, prize, bird, didge, hush, has, bytes, mood, makeBand, makeDark, STEP, DARK, get playing() { return mode; }, get state() { return ctx?.state; }, get calling() { return !!call; } };
+  return { on, set, hold, wake, record, lift, noise, get deck() { return deck && { id: deck.id, at: Math.max(0, ctx.currentTime - deck.t0) }; }, seeds, tock, prize, bird, didge, hush, has, bytes, mood, makeBand, makeDark, STEP, DARK, get playing() { return mode; }, get state() { return ctx?.state; }, get calling() { return !!call; } };
 })();
